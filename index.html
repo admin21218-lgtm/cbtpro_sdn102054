@@ -4,19 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>CBT Pro — Sistem Ujian Berbasis Komputer</title>
-<!-- Google Fonts & FontAwesome Icons -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-<!-- SheetJS (xlsx) untuk Impor & Ekspor Excel Murni di Client-Side -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<!-- Supabase JS Client v2 & JSZip untuk Impor/Template Word (.docx) -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<!-- TinyMCE 6 Rich Text Editor (self-hosted via CDN, tanpa API key) -->
+<!-- TinyMCE 6 (self-hosted CDN, tanpa API key). Jika gagal dimuat, editor otomatis memakai Mode Teks Sederhana -->
 <script src="https://cdn.jsdelivr.net/npm/tinymce@6/tinymce.min.js"></script>
-<!-- MathJax 3 untuk Render Math Equation (LaTeX) dari Word & Editor -->
 <script>
 window.MathJax = {
 tex: {
@@ -64,7 +60,6 @@ line-height: 1.5;
 overflow-x: hidden;
 }
 .hidden { display: none !important; }
-/* ================= LOADING OVERLAY & TOAST ================= */
 #loadingOverlay {
 position: fixed;
 inset: 0;
@@ -116,7 +111,6 @@ animation: slideIn 0.25s ease-out;
 from { transform: translateX(100%); opacity: 0; }
 to { transform: translateX(0); opacity: 1; }
 }
-/* ================= HALAMAN LOGIN ================= */
 .login-wrapper {
 min-height: 100vh;
 background: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 50%, #0284c7 100%);
@@ -155,7 +149,6 @@ font-size: 13px;
 color: var(--text-muted);
 margin-bottom: 26px;
 }
-/* ================= LAYOUT DASHBOARD GURU ================= */
 .app-layout {
 display: flex;
 min-height: 100vh;
@@ -299,7 +292,6 @@ max-width: 1400px;
 width: 100%;
 margin: 0 auto;
 }
-/* ================= KOMPONEN UMUM (KARTU, TOMBOL, FORM, TABEL) ================= */
 .page-header {
 display: flex;
 flex-wrap: wrap;
@@ -493,7 +485,6 @@ font-weight: 700;
 .badge-yellow { background: var(--warning-light); color: var(--warning); }
 .badge-red { background: var(--danger-light); color: var(--danger); }
 .badge-gray { background: #e2e8f0; color: #475569; }
-/* ================= MODAL DIALOG ================= */
 .modal-backdrop {
 position: fixed;
 inset: 0;
@@ -538,7 +529,6 @@ display: flex;
 justify-content: flex-end;
 gap: 10px;
 }
-/* ================= HALAMAN UJIAN SISWA (FOCUS MODE TANPA SIDEBAR) ================= */
 .exam-runner-wrapper {
 min-height: 100vh;
 background: #e2e8f0;
@@ -656,7 +646,6 @@ border: 1px solid var(--border);
 margin: 10px 0;
 display: block;
 }
-/* ================= RESPONSIVE & PRINT ================= */
 @media (max-width: 960px) {
 .sidebar { transform: translateX(-100%); }
 .sidebar.open { transform: translateX(0); }
@@ -698,13 +687,40 @@ margin: 0;
 }
 body.printing-custom-area .card { border: none !important; padding: 0 !important; }
 }
-/* ================= TINYMCE RICH TEXT EDITOR & SCROLLBAR TEMA ================= */
+/* ================= EDITOR SOAL: TINYMCE + FALLBACK ================= */
 .tox-tinymce { border: 1px solid #cbd5e1 !important; border-radius: 10px !important; }
 .tox-tinymce:focus-within { border-color: var(--primary) !important; box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12); }
 .tox-tinymce-aux { z-index: 6000 !important; }
 .tox.tox-tinymce.tox-fullscreen { z-index: 6001 !important; }
 .tox .tox-dialog-wrap { z-index: 6000 !important; }
 textarea.rte-question, textarea.rte-discussion, textarea.rte-opt, textarea.rte-pair { min-height: 70px; }
+.rte-fallback-bar {
+display: flex;
+flex-wrap: wrap;
+align-items: center;
+gap: 6px;
+padding: 7px 8px;
+background: #f8fafc;
+border: 1px solid var(--border);
+border-radius: 8px;
+margin-bottom: 8px;
+}
+.rte-fallback-bar .btn { padding: 4px 9px; font-size: 12px; }
+.rte-status-chip {
+margin-left: auto;
+font-size: 11px;
+font-weight: 700;
+padding: 4px 10px;
+border-radius: 999px;
+background: #e2e8f0;
+color: #475569;
+display: inline-flex;
+align-items: center;
+gap: 6px;
+white-space: nowrap;
+}
+.rte-status-chip.ok { background: var(--success-light); color: var(--success); }
+.rte-status-chip.warn { background: var(--warning-light); color: var(--warning); }
 .rte-hint { font-size: 11.5px; color: var(--text-muted); margin-top: 6px; }
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: #e8edf5; }
@@ -717,16 +733,12 @@ textarea.rte-question, textarea.rte-discussion, textarea.rte-opt, textarea.rte-p
 </style>
 </head>
 <body>
-<!-- OVERLAY LOADING -->
 <div id="loadingOverlay" class="hidden">
 <div class="spinner"></div>
 <div id="loadingText" style="font-weight:600; font-size:15px;">Memproses data...</div>
 </div>
-<!-- TOAST NOTIFICATION CONTAINER -->
 <div id="toastContainer"></div>
-<!-- =====================================================================
-1. VIEW: HALAMAN LOGIN (GURU & SISWA)
-===================================================================== -->
+<!-- ================= VIEW 1: LOGIN ================= -->
 <div id="loginView" class="login-wrapper">
 <div class="login-card">
 <img id="loginSchoolLogo" src="https://cdn-icons-png.flaticon.com/512/3135/3135755.png" alt="Logo Sekolah" class="login-logo">
@@ -750,11 +762,8 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </div>
-<!-- =====================================================================
-2. VIEW: DASHBOARD & PANEL PENGELOLA GURU (ADMINISTRATOR)
-===================================================================== -->
+<!-- ================= VIEW 2: DASHBOARD GURU ================= -->
 <div id="teacherAppView" class="app-layout hidden">
-<!-- SIDEBAR GURU -->
 <aside id="teacherSidebar" class="sidebar">
 <div class="sidebar-brand">
 <img id="sidebarLogo" src="https://cdn-icons-png.flaticon.com/512/3135/3135755.png" alt="Logo">
@@ -817,7 +826,6 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </button>
 </div>
 </aside>
-<!-- MAIN CONTENT GURU -->
 <div class="main-area">
 <header class="topbar">
 <div class="topbar-left">
@@ -834,7 +842,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </header>
 <main class="content-container">
-<!-- ==================== TAB 1: DASHBOARD GURU ==================== -->
+<!-- TAB 1: DASHBOARD -->
 <section id="tabDashboard" class="teacher-tab">
 <div class="page-header">
 <div class="page-title">
@@ -896,7 +904,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 2: IDENTITAS SEKOLAH ==================== -->
+<!-- TAB 2: IDENTITAS SEKOLAH -->
 <section id="tabSettings" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -959,7 +967,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </form>
 </div>
 </section>
-<!-- ==================== TAB 3: DATA GURU ==================== -->
+<!-- TAB 3: DATA GURU -->
 <section id="tabTeachers" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -991,7 +999,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 4: DATA MATA PELAJARAN ==================== -->
+<!-- TAB 4: MATA PELAJARAN -->
 <section id="tabSubjects" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -1018,7 +1026,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 5: DATA KELAS ==================== -->
+<!-- TAB 5: KELAS -->
 <section id="tabClasses" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -1045,7 +1053,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 6: DATA SISWA & IMPOR EXCEL ==================== -->
+<!-- TAB 6: SISWA -->
 <section id="tabStudents" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -1090,7 +1098,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 7: MANAJEMEN BANK SOAL ==================== -->
+<!-- TAB 7: BANK SOAL -->
 <section id="tabBanks" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -1121,7 +1129,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 8: EDITOR & DAFTAR SOAL ==================== -->
+<!-- TAB 8: EDITOR SOAL -->
 <section id="tabQuestions" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -1190,7 +1198,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 9: IMPOR SOAL DARI MICROSOFT WORD (.DOCX) ==================== -->
+<!-- TAB 9: IMPOR WORD -->
 <section id="tabWordImport" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -1226,7 +1234,6 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </span>
 </div>
 </div>
-<!-- AREA PREVIEW & VALIDASI HASIL PEMBACAAN WORD -->
 <div id="wordPreviewCard" class="card hidden">
 <div class="card-header">
 <div>
@@ -1258,7 +1265,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 10: MANAJEMEN UJIAN ==================== -->
+<!-- TAB 10: UJIAN -->
 <section id="tabExams" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -1289,7 +1296,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 11: LAPORAN HASIL UJIAN ==================== -->
+<!-- TAB 11: LAPORAN -->
 <section id="tabResults" class="teacher-tab hidden">
 <div class="page-header no-print">
 <div class="page-title">
@@ -1320,7 +1327,6 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 <div id="reportContentContainer" class="hidden">
-<!-- Kop Surat Cetak Resmi -->
 <div class="card" style="text-align:center; border-bottom:3px double #0f172a;">
 <div style="display:flex; align-items:center; justify-content:center; gap:18px;">
 <img id="printLogoResults" src="" alt="Logo" style="width:65px; height:65px; object-fit:contain;">
@@ -1331,7 +1337,6 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </div>
-<!-- Statistik Ringkasan Hasil Kelas -->
 <div class="stats-grid">
 <div class="stat-card">
 <div class="stat-icon"><i class="fa-solid fa-users"></i></div>
@@ -1377,7 +1382,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 12: ANALISIS BUTIR SOAL ==================== -->
+<!-- TAB 12: ANALISIS BUTIR -->
 <section id="tabItemAnalysis" class="teacher-tab hidden">
 <div class="page-header no-print">
 <div class="page-title">
@@ -1409,7 +1414,6 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </select>
 </div>
 </div>
-<!-- Rekap Per Mata Pelajaran -->
 <div id="subjectAnalysisContainer" class="card hidden">
 <div class="card-header">
 <div class="card-title"><i class="fa-solid fa-layer-group"></i> Rekapitulasi Kualitas Ujian Berdasarkan Mata Pelajaran</div>
@@ -1431,7 +1435,6 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </table>
 </div>
 </div>
-<!-- Hasil Analisis Detail Per Ujian -->
 <div id="itemAnalysisContentContainer" class="hidden">
 <div class="stats-grid">
 <div class="stat-card">
@@ -1451,14 +1454,12 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 <div class="stat-info"><h3 id="anlGroupSize">0</h3><p>Ukuran Kelompok Atas/Bawah (27%)</p></div>
 </div>
 </div>
-<!-- Grafik Visual Distribusi Nilai & Rekomendasi Butir -->
 <div class="card">
 <div class="card-header">
 <div class="card-title"><i class="fa-solid fa-chart-column" style="color:var(--primary);"></i> Grafik Distribusi Nilai Peserta & Proporsi Tingkat Kesukaran Soal</div>
 </div>
 <div id="analysisChartArea" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:24px;"></div>
 </div>
-<!-- Tabel Detail Analisis Butir Soal -->
 <div class="card">
 <div class="card-header">
 <div class="card-title"><i class="fa-solid fa-microscope" style="color:var(--primary);"></i> Tabel Detail Analisis Butir Soal (P, D, Distribusi Opsi & Pengecoh)</div>
@@ -1484,7 +1485,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 13: MONITORING, KECURANGAN & RESET LOGIN ==================== -->
+<!-- TAB 13: MONITORING -->
 <section id="tabMonitoring" class="teacher-tab hidden">
 <div class="page-header">
 <div class="page-title">
@@ -1521,7 +1522,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </section>
-<!-- ==================== TAB 14: CETAK KARTU PESERTA & DAFTAR HADIR ==================== -->
+<!-- TAB 14: CETAK -->
 <section id="tabPrintAdmin" class="teacher-tab hidden">
 <div class="page-header no-print">
 <div class="page-title">
@@ -1574,9 +1575,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </main>
 </div>
 </div>
-<!-- =====================================================================
-3. VIEW: DASHBOARD SISWA
-===================================================================== -->
+<!-- ================= VIEW 3: DASHBOARD SISWA ================= -->
 <div id="studentDashboardView" class="hidden" style="min-height:100vh; background:var(--bg-body);">
 <header class="topbar" style="background:var(--primary-dark); color:#fff; border:none;">
 <div style="display:flex; align-items:center; gap:12px;">
@@ -1630,9 +1629,7 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </div>
 </div>
-<!-- =====================================================================
-4. VIEW: RUANG PENGERJAAN UJIAN SISWA (FOCUS MODE TANPA SIDEBAR)
-===================================================================== -->
+<!-- ================= VIEW 4: RUANG UJIAN ================= -->
 <div id="examRunnerView" class="exam-runner-wrapper hidden">
 <header class="exam-header">
 <div>
@@ -1653,7 +1650,6 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 </div>
 </header>
 <div class="exam-body">
-<!-- Panggung Soal Aktif -->
 <div class="question-stage">
 <div style="display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:14px; margin-bottom:18px;">
 <div>
@@ -1665,12 +1661,9 @@ Gunakan akun Guru untuk mengelola ujian atau NIS/Username Siswa untuk mengikuti 
 <i class="fa-solid fa-flag"></i> Tandai Ragu-Ragu
 </label>
 </div>
-<!-- Teks & Gambar Soal -->
 <div id="runnerQuestionText" style="font-size:15.5px; line-height:1.7; margin-bottom:16px;"></div>
 <div id="runnerQuestionImageBox" style="margin-bottom:18px;"></div>
-<!-- Area Interaksi Jawaban (PG / PGK / Menjodohkan / Benar-Salah) -->
 <div id="runnerAnswerOptionsArea"></div>
-<!-- Navigasi Bawah Soal -->
 <div style="display:flex; align-items:center; justify-content:space-between; margin-top:28px; padding-top:18px; border-top:1px solid var(--border);">
 <button id="btnPrevQuestion" class="btn btn-outline" onclick="navigateExamQuestion(-1)">
 <i class="fa-solid fa-arrow-left"></i> Soal Sebelumnya
@@ -1680,7 +1673,6 @@ Soal Berikutnya <i class="fa-solid fa-arrow-right"></i>
 </button>
 </div>
 </div>
-<!-- Panel Navigasi Nomor Soal -->
 <aside class="question-nav-panel">
 <div style="font-weight:800; font-size:14px; border-bottom:1px solid var(--border); padding-bottom:10px;">
 <i class="fa-solid fa-grip"></i> Navigasi Nomor Soal
@@ -1697,9 +1689,7 @@ Soal Berikutnya <i class="fa-solid fa-arrow-right"></i>
 </aside>
 </div>
 </div>
-<!-- =====================================================================
-5. KUMPULAN MODAL DIALOG (CRUD MASTER, EDITOR SOAL, UJIAN, RINCIAN)
-===================================================================== -->
+<!-- ================= MODAL UNIVERSAL ================= -->
 <div id="universalModal" class="modal-backdrop hidden">
 <div id="universalModalBox" class="modal-box">
 <div class="modal-header">
@@ -1710,9 +1700,6 @@ Soal Berikutnya <i class="fa-solid fa-arrow-right"></i>
 <div id="universalModalFooter" class="modal-footer"></div>
 </div>
 </div>
-<!-- =====================================================================
-6. JAVASCRIPT ENGINE UTAMA (TERINTEGRASI DENGAN SUPABASE RPC cbt_api)
-===================================================================== -->
 <script>
 const STATE = {
 token: localStorage.getItem('CBT_PRO_SESSION_TOKEN') || '',
@@ -1734,13 +1721,13 @@ examRunner: {
 participantId: '',
 exam: null,
 questions: [],
-answers: {}, // { QuestionID: { answer: ..., isDoubt: bool } }
+answers: {},
 currentIndex: 0,
 remainingSeconds: 0,
 timerInterval: null
 }
 };
-/* ================= HELPER KOMUNIKASI BACKEND ================= */
+/* ================= HELPER DASAR ================= */
 function showLoading(text) {
 document.getElementById('loadingText').textContent = text || 'Memproses data...';
 document.getElementById('loadingOverlay').classList.remove('hidden');
@@ -1776,7 +1763,7 @@ return String(str)
 .replace(/>/g, '&gt;')
 .replace(/"/g, '&quot;');
 }
-/* ================= RICH TEXT ENGINE: SANITIZER HTML + PELINDUNG MATHJAX ================= */
+/* ================= SANITIZER HTML + PELINDUNG MATHJAX ================= */
 function protectMathSegments(str) {
 const store = [];
 const work = String(str).replace(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$|\$(?!\$)([^$\n]+?)\$/g, m => {
@@ -1857,10 +1844,6 @@ walk(child);
 walk(doc.body);
 return doc.body.innerHTML;
 }
-/**
-* Format teks soal: mendukung HTML hasil TinyMCE (disanitasi) maupun teks legacy,
-* dengan rumus LaTeX/MathJax \( \), \[ \], $$ $$, $ $ dipertahankan utuh.
-*/
 function formatRichText(str) {
 if (str === null || str === undefined || str === '') return '';
 const { work, restore } = protectMathSegments(String(str));
@@ -1885,14 +1868,35 @@ function snippetText(str, len) {
 const t = htmlToPlainText(str);
 return t.length > len ? t.slice(0, len) + '…' : t;
 }
-/* ================= MESIN TINYMCE (EDITOR SOAL & JAWABAN) ================= */
+/* ================= MESIN EDITOR: TINYMCE + FALLBACK ANTI-GAGAL ================= */
+let _tinyLoadPromise = null;
+function ensureTinyMCE() {
+if (window.tinymce) return Promise.resolve(window.tinymce);
+if (_tinyLoadPromise) return _tinyLoadPromise;
+_tinyLoadPromise = new Promise((resolve) => {
+let done = false;
+const finish = (val) => { if (!done) { done = true; resolve(val || null); } };
+try {
+const s = document.createElement('script');
+s.src = 'https://cdn.jsdelivr.net/npm/tinymce@6/tinymce.min.js';
+s.async = true;
+s.onload = () => finish(window.tinymce);
+s.onerror = () => finish(null);
+document.head.appendChild(s);
+} catch (e) { finish(null); }
+setTimeout(() => finish(window.tinymce), 9000);
+});
+return _tinyLoadPromise;
+}
 function getRteContent(id) {
-if (window.tinymce) {
+try {
+if (window.tinymce && typeof tinymce.get === 'function') {
 const ed = tinymce.get(id);
 if (ed) return ed.getContent();
 }
+} catch (e) {}
 const el = document.getElementById(id);
-return el ? el.value : '';
+return el ? (el.value || '') : '';
 }
 function cleanRteHtml(html) {
 const s = String(html || '').trim();
@@ -1901,17 +1905,81 @@ if (/<img|<table|<hr/i.test(s)) return s;
 return htmlToPlainText(s) ? s : '';
 }
 function destroyTinyEditors(filterFn) {
-if (!window.tinymce) return;
+try {
+if (!window.tinymce || !tinymce.editors) return;
 tinymce.editors.slice().forEach(ed => {
-if (!filterFn || filterFn(ed.id)) { try { ed.remove(); } catch (e) {} }
+try {
+const id = (ed && ed.id) ? String(ed.id) : '';
+if (!filterFn || filterFn(id)) ed.remove();
+} catch (e) {}
 });
+} catch (e) {}
 }
 let _rtePreviewTimer = null;
 function scheduleRtePreview() {
 if (_rtePreviewTimer) clearTimeout(_rtePreviewTimer);
 _rtePreviewTimer = setTimeout(() => {
 if (document.getElementById('mdlQRealtimePreview')) updateRealtimeQuestionPreview();
-}, 350);
+}, 320);
+}
+function setRteStatus(ok) {
+const chip = document.getElementById('rteStatusChip');
+if (!chip) return;
+if (ok) {
+chip.className = 'rte-status-chip ok';
+chip.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Editor Kaya TinyMCE Aktif';
+} else {
+chip.className = 'rte-status-chip warn';
+chip.innerHTML = '<i class="fa-solid fa-keyboard"></i> Mode Teks Sederhana (toolbar tetap berfungsi)';
+}
+}
+const RTE_MATH_SNIPPETS = {
+frac: '\\(\\frac{a}{b}\\)',
+pow: '\\(x^{2}\\)',
+sub: '\\(x_{1}\\)',
+sqrt: '\\(\\sqrt{x}\\)',
+nroot: '\\(\\sqrt[n]{x}\\)',
+times: '\\(\\times\\)',
+div: '\\(\\div\\)',
+pm: '\\(\\pm\\)',
+deg: '\\(^{\\circ}\\)',
+arrow: '\\(\\rightarrow\\)',
+sum: '\\(\\sum_{i=1}^{n}\\)',
+integral: '\\(\\int_{a}^{b}\\)'
+};
+function applyRteFormat(targetId, action, key) {
+const snippet = action === 'math' ? (RTE_MATH_SNIPPETS[key] || '') : '';
+let ed = null;
+try { if (window.tinymce && typeof tinymce.get === 'function') ed = tinymce.get(targetId); } catch (e) {}
+if (ed) {
+try {
+if (action === 'bold') ed.execCommand('Bold');
+else if (action === 'italic') ed.execCommand('Italic');
+else if (action === 'underline') ed.execCommand('Underline');
+else if (action === 'ul') ed.execCommand('InsertUnorderedList');
+else if (action === 'ol') ed.execCommand('InsertOrderedList');
+else if (action === 'math') ed.insertContent(snippet);
+ed.focus();
+} catch (e) {}
+scheduleRtePreview();
+return;
+}
+const el = document.getElementById(targetId);
+if (!el) return;
+const start = typeof el.selectionStart === 'number' ? el.selectionStart : (el.value || '').length;
+const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : start;
+const val = el.value || '';
+const sel = val.substring(start, end) || (action === 'math' ? '' : 'teks');
+let open = '', close = '';
+if (action === 'bold') { open = '<b>'; close = '</b>'; }
+else if (action === 'italic') { open = '<i>'; close = '</i>'; }
+else if (action === 'underline') { open = '<u>'; close = '</u>'; }
+else if (action === 'ul') { open = '<ul><li>'; close = '</li></ul>'; }
+else if (action === 'ol') { open = '<ol><li>'; close = '</li></ol>'; }
+else if (action === 'math') { open = snippet; close = ''; }
+el.value = val.substring(0, start) + open + sel + close + val.substring(end);
+el.focus();
+scheduleRtePreview();
 }
 function getRteBaseConfig() {
 return {
@@ -1938,48 +2006,51 @@ showToast('Gagal mengunggah gambar dari editor: ' + msg, 'error');
 throw { message: msg, remove: true };
 }
 },
-content_style: "@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap'); body{font-family:'Inter',-apple-system,'Segoe UI',sans-serif;font-size:14px;line-height:1.6;color:#0f172a;margin:8px 10px;} img{max-width:100%;height:auto;} table{border-collapse:collapse;} td,th{border:1px solid #cbd5e1;padding:4px 8px;} p{margin:0 0 6px;} blockquote{border-left:3px solid #1d4ed8;margin:8px 0;padding:4px 12px;color:#334155;background:#f0f9ff;}",
+content_style: "body{font-family:'Inter',-apple-system,'Segoe UI',sans-serif;font-size:14px;line-height:1.6;color:#0f172a;margin:8px 10px;} img{max-width:100%;height:auto;} table{border-collapse:collapse;} td,th{border:1px solid #cbd5e1;padding:4px 8px;} p{margin:0 0 6px;} blockquote{border-left:3px solid #1d4ed8;margin:8px 0;padding:4px 12px;color:#334155;background:#f0f9ff;}",
 setup: (ed) => {
+try {
 ed.ui.registry.addMenuButton('mathmenu', {
 text: '∑ Rumus',
 tooltip: 'Sisipkan rumus matematika (LaTeX / MathJax)',
 fetch: (cb) => cb([
-{ type: 'menuitem', text: 'Pecahan a/b', onAction: () => ed.insertContent('\\(\\frac{a}{b}\\)') },
-{ type: 'menuitem', text: 'Pangkat x²', onAction: () => ed.insertContent('\\(x^{2}\\)') },
-{ type: 'menuitem', text: 'Indeks x₁', onAction: () => ed.insertContent('\\(x_{1}\\)') },
-{ type: 'menuitem', text: 'Akar √x', onAction: () => ed.insertContent('\\(\\sqrt{x}\\)') },
-{ type: 'menuitem', text: 'Akar pangkat n', onAction: () => ed.insertContent('\\(\\sqrt[n]{x}\\)') },
-{ type: 'menuitem', text: 'Kali ×', onAction: () => ed.insertContent('\\(\\times\\)') },
-{ type: 'menuitem', text: 'Bagi ÷', onAction: () => ed.insertContent('\\(\\div\\)') },
-{ type: 'menuitem', text: 'Plus-minus ±', onAction: () => ed.insertContent('\\(\\pm\\)') },
-{ type: 'menuitem', text: 'Derajat °', onAction: () => ed.insertContent('\\(^{\\circ}\\)') },
-{ type: 'menuitem', text: 'Panah →', onAction: () => ed.insertContent('\\(\\rightarrow\\)') },
-{ type: 'menuitem', text: 'Sigma (jumlah)', onAction: () => ed.insertContent('\\(\\sum_{i=1}^{n}\\)') },
-{ type: 'menuitem', text: 'Integral', onAction: () => ed.insertContent('\\(\\int_{a}^{b}\\)') },
-{ type: 'menuitem', text: 'Bungkus seleksi jadi rumus inline', onAction: () => { const sel = ed.selection.getContent({ format: 'text' }); ed.insertContent('\\(' + (sel || 'x') + '\\)'); } }
+{ type: 'menuitem', text: 'Pecahan a/b', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.frac) },
+{ type: 'menuitem', text: 'Pangkat x²', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.pow) },
+{ type: 'menuitem', text: 'Indeks x₁', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.sub) },
+{ type: 'menuitem', text: 'Akar √x', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.sqrt) },
+{ type: 'menuitem', text: 'Akar pangkat n', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.nroot) },
+{ type: 'menuitem', text: 'Kali ×', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.times) },
+{ type: 'menuitem', text: 'Bagi ÷', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.div) },
+{ type: 'menuitem', text: 'Plus-minus ±', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.pm) },
+{ type: 'menuitem', text: 'Derajat °', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.deg) },
+{ type: 'menuitem', text: 'Panah →', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.arrow) },
+{ type: 'menuitem', text: 'Sigma (jumlah)', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.sum) },
+{ type: 'menuitem', text: 'Integral', onAction: () => ed.insertContent(RTE_MATH_SNIPPETS.integral) },
+{ type: 'menuitem', text: 'Bungkus seleksi jadi rumus', onAction: () => { const sel = ed.selection.getContent({ format: 'text' }); ed.insertContent('\\(' + (sel || 'x') + '\\)'); } }
 ])
 });
+} catch (e) {}
 ed.on('input change undo redo SetContent', scheduleRtePreview);
 }
 };
 }
-function initQuestionMainEditors() {
-if (!window.tinymce) return;
+async function initQuestionMainEditors() {
+const tm = await ensureTinyMCE();
+if (!tm) { setRteStatus(false); return; }
+if (!document.getElementById('mdlQText')) return;
 const base = getRteBaseConfig();
-if (document.getElementById('mdlQText')) {
-tinymce.init(Object.assign({}, base, {
+try {
+await tm.init(Object.assign({}, base, {
 selector: '#mdlQText',
 height: 300,
 resize: true,
 statusbar: true,
 menubar: 'file edit view insert format tools table help',
-plugins: 'advlist autolink lists link image charmap preview anchor searchreplace visualblocks code fullscreen insertdatetime table help wordcount codesample',
-toolbar: 'undo redo | blocks fontfamily fontsize | bold italic underline strikethrough forecolor backcolor | alignleft aligncenter alignright alignjustify lineheight | bullist numlist outdent indent | link image table charmap hr blockquote | superscript subscript codesample | mathmenu | removeformat | searchreplace visualblocks preview fullscreen code',
+plugins: 'advlist autolink lists link image charmap preview anchor searchreplace visualblocks code fullscreen insertdatetime table help wordcount',
+toolbar: 'undo redo | blocks fontfamily fontsize | bold italic underline strikethrough forecolor backcolor | alignleft aligncenter alignright alignjustify lineheight | bullist numlist outdent indent | link image table charmap hr blockquote | superscript subscript | mathmenu | removeformat | searchreplace visualblocks preview fullscreen code',
 toolbar_mode: 'wrap'
 }));
-}
 if (document.getElementById('mdlQDiscussion')) {
-tinymce.init(Object.assign({}, base, {
+tm.init(Object.assign({}, base, {
 selector: '#mdlQDiscussion',
 height: 160,
 resize: true,
@@ -1988,14 +2059,21 @@ menubar: 'edit insert format tools',
 plugins: 'advlist autolink lists link image table code fullscreen charmap',
 toolbar: 'undo redo | bold italic underline strikethrough forecolor backcolor | bullist numlist | superscript subscript | link image table | mathmenu | removeformat code fullscreen',
 toolbar_mode: 'sliding'
-}));
+})).catch(() => {});
+}
+setRteStatus(true);
+scheduleRtePreview();
+} catch (e) {
+setRteStatus(false);
 }
 }
-function initOptionEditors() {
-if (!window.tinymce) return;
+async function initOptionEditors() {
+const tm = await ensureTinyMCE();
+if (!tm) return;
 const base = getRteBaseConfig();
+try {
 if (document.querySelector('textarea.rte-opt')) {
-tinymce.init(Object.assign({}, base, {
+await tm.init(Object.assign({}, base, {
 selector: 'textarea.rte-opt',
 height: 150,
 resize: false,
@@ -2007,7 +2085,7 @@ toolbar_mode: 'sliding'
 }));
 }
 if (document.querySelector('textarea.rte-pair')) {
-tinymce.init(Object.assign({}, base, {
+await tm.init(Object.assign({}, base, {
 selector: 'textarea.rte-pair',
 height: 120,
 resize: false,
@@ -2018,8 +2096,10 @@ toolbar: 'undo redo | bold italic underline | superscript subscript | link image
 toolbar_mode: 'sliding'
 }));
 }
+scheduleRtePreview();
+} catch (e) {}
 }
-/* ================= KONFIGURASI SUPABASE (WAJIB DIISI) ================= */
+/* ================= KONFIGURASI SUPABASE ================= */
 const SUPABASE_CONFIG = {
 URL: 'https://vomtswycbukpjmtsccev.supabase.co',
 ANON_KEY: 'sb_publishable_jfpvJybkNLlylo17wl3Gtw_IhSn-sfu',
@@ -2051,7 +2131,7 @@ const bytes = new Uint8Array(binStr.length);
 for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
 return await uploadBinaryToSupabaseStorage(bytes, mimeType, prefix);
 }
-/* --- GENERATOR TEMPLATE WORD (.DOCX) CLIENT-SIDE (JSZIP) --- */
+/* --- GENERATOR TEMPLATE WORD (.DOCX) --- */
 async function generateOfficialWordTemplateClient() {
 const lines = [
 'TEMPLATE RESMI IMPOR SOAL CBT PRO (MENDUKUNG GAMBAR & MATH EQUATION)',
@@ -2090,7 +2170,7 @@ zip.file('word/document.xml', `<?xml version="1.0" encoding="UTF-8" standalone="
 const b64 = await zip.generateAsync({ type: 'base64' });
 return { success: true, fileName: 'Template_Soal_CBT_Pro.docx', base64Docx: b64 };
 }
-/* --- PARSER WORD (.DOCX) + GAMBAR SUPABASE + OMATH -> LATEX --- */
+/* --- PARSER WORD (.DOCX) --- */
 function oMathNodeToLatexClient(node) {
 const ln = node.localName;
 if (ln === 't') return node.textContent || '';
@@ -2134,7 +2214,6 @@ async function parseWordDocumentClient(filePayload) {
 const clean = String(filePayload.base64Data || '').replace(/^data:.*;base64,/, '');
 const zip = await JSZip.loadAsync(clean, { base64: true });
 const parser = new DOMParser();
-// 1. Ekstrak & upload gambar ke Supabase Storage
 const relMap = {};
 const relsFile = zip.file('word/_rels/document.xml.rels');
 if (relsFile) {
@@ -2153,7 +2232,6 @@ relMap[id] = await uploadBinaryToSupabaseStorage(bytes, mime, 'word_img_');
 }
 }
 }
-// 2. Parse word/document.xml
 const docFile = zip.file('word/document.xml');
 if (!docFile) return { success: false, message: 'Struktur word/document.xml tidak ditemukan.' };
 const dom = parser.parseFromString(await docFile.async('string'), 'application/xml');
@@ -2263,7 +2341,6 @@ return { success: true, totalRead: questions.length, validCount: questions.filte
 async function callBackend(funcName, args = [], loadingMsg = 'Memuat data...') {
 if (loadingMsg) showLoading(loadingMsg);
 try {
-// 1. Fitur Word Template & Impor Word diproses langsung di browser + Supabase Storage
 if (funcName === 'generateOfficialWordTemplate') {
 const res = await generateOfficialWordTemplateClient();
 if (loadingMsg) hideLoading();
@@ -2274,7 +2351,6 @@ const res = await parseWordDocumentClient(args[1] || {});
 if (loadingMsg) hideLoading();
 return res;
 }
-// 2. Upload gambar Base64 ke Supabase Storage sebelum dikirim ke RPC database
 const cleanArgs = JSON.parse(JSON.stringify(args || []));
 if (funcName === 'saveSchoolSettings' && cleanArgs[1] && cleanArgs[1].logoBase64) {
 cleanArgs[1].SCHOOL_LOGO = await uploadBase64ToSupabaseStorage(cleanArgs[1].logoBase64, cleanArgs[1].logoMimeType, 'school_logo_');
@@ -2294,7 +2370,6 @@ delete o.imageBase64;
 }
 }
 }
-// 3. Panggil PostgreSQL RPC cbt_api() di Supabase
 const sb = getSupabaseClient();
 const { data, error } = await sb.rpc('cbt_api', { p_action: funcName, p_args: cleanArgs });
 if (error) throw new Error(error.message);
@@ -2319,7 +2394,7 @@ reader.onerror = err => reject(err);
 reader.readAsDataURL(file);
 });
 }
-/* ================= INISIALISASI SAAT HALAMAN DIMUAT ================= */
+/* ================= INISIALISASI ================= */
 window.addEventListener('DOMContentLoaded', async () => {
 if (STATE.token) {
 try {
@@ -2335,7 +2410,6 @@ return;
 localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
 STATE.token = '';
 }
-// Ambil identitas sekolah untuk halaman login
 try {
 const pub = await callBackend('getPublicSettings', [], null);
 if (pub) {
@@ -2359,7 +2433,6 @@ document.getElementById('topbarSchoolTitle').textContent = name + ' (' + tp + ')
 document.getElementById('studentTopLogo').src = logo;
 document.getElementById('studentTopSchool').textContent = name;
 document.getElementById('studentTopSub').textContent = tp;
-// Isi form pengaturan sekolah
 document.getElementById('setSchoolName').value = s.SCHOOL_NAME || '';
 document.getElementById('setAcademicYear').value = s.ACADEMIC_YEAR || '';
 document.getElementById('setSemester').value = s.SEMESTER || 'Ganjil';
@@ -2390,11 +2463,10 @@ routeByRole();
 }
 async function handleLogout() {
 _cheatListenerActive = false;
-if (STATE.examRunner.timerInterval) {
-clearInterval(STATE.examRunner.timerInterval);
-}
+if (STATE.examRunner.timerInterval) clearInterval(STATE.examRunner.timerInterval);
+destroyTinyEditors();
 if (STATE.token) {
-await callBackend('logoutUser', [STATE.token], 'Keluar dari sesi...');
+try { await callBackend('logoutUser', [STATE.token], 'Keluar dari sesi...'); } catch (e) {}
 }
 localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
 STATE.token = '';
@@ -2431,7 +2503,7 @@ document.getElementById('studentDashboardView').classList.remove('hidden');
 loadStudentDashboard();
 }
 }
-/* ================= NAVIGASI SIDEBAR GURU ================= */
+/* ================= NAVIGASI ================= */
 function switchTeacherTab(tabId) {
 document.querySelectorAll('.teacher-tab').forEach(sec => sec.classList.add('hidden'));
 const target = document.getElementById(tabId);
@@ -2449,7 +2521,7 @@ loadMonitoringData();
 function toggleMobileSidebar() {
 document.getElementById('teacherSidebar').classList.toggle('open');
 }
-/* ================= MUAT DATA DASHBOARD & MASTER GURU ================= */
+/* ================= MUAT DATA MASTER ================= */
 async function refreshTeacherData() {
 const res = await callBackend('getTeacherDashboardBundle', [STATE.token], 'Memuat data sistem CBT...');
 if (!res || !res.success) return;
@@ -2461,7 +2533,6 @@ STATE.master.subjects = res.subjects || [];
 STATE.master.banks = res.banks || [];
 STATE.master.exams = res.exams || [];
 applySchoolBranding();
-// Update Kartu Statistik
 document.getElementById('statStudents').textContent = res.stats.totalStudents;
 document.getElementById('statTeachers').textContent = res.stats.totalTeachers;
 document.getElementById('statBanks').textContent = res.stats.totalBanks;
@@ -2477,25 +2548,21 @@ renderBanksTable();
 renderExamsTable();
 }
 function populateDropdownFilters() {
-// Filter Kelas di Data Siswa
 const clsFilter = document.getElementById('filterStudentClass');
 const curClsVal = clsFilter.value;
 clsFilter.innerHTML = '<option value="">-- Semua Kelas --</option>' +
 STATE.master.classes.map(c => `<option value="${c.ClassID}">${escapeHtml(c.ClassName)} (Kelas ${escapeHtml(c.GradeLevel)})</option>`).join('');
 clsFilter.value = curClsVal;
-// Filter Bank Soal & Impor Word
 const bankOptionsHtml = '<option value="">-- Semua Bank Soal --</option>' +
 STATE.master.banks.map(b => `<option value="${b.BankID}">${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)} - Kls ${escapeHtml(b.ClassLevel)})</option>`).join('');
 document.getElementById('filterQBank').innerHTML = bankOptionsHtml;
 document.getElementById('wordImportBankSelect').innerHTML = '<option value="">-- Pilih Bank Soal Tujuan --</option>' +
 STATE.master.banks.map(b => `<option value="${b.BankID}">${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)} - Kls ${escapeHtml(b.ClassLevel)})</option>`).join('');
-// Filter Mata Pelajaran
 const subjOptionsHtml = '<option value="">-- Semua Mata Pelajaran --</option>' +
 STATE.master.subjects.map(s => `<option value="${s.SubjectID}">${escapeHtml(s.SubjectCode)} - ${escapeHtml(s.SubjectName)}</option>`).join('');
 document.getElementById('filterQSubject').innerHTML = subjOptionsHtml;
 document.getElementById('analysisSubjectSelect').innerHTML = '<option value="">-- Pilih Mata Pelajaran --</option>' +
 STATE.master.subjects.map(s => `<option value="${s.SubjectID}">${escapeHtml(s.SubjectName)}</option>`).join('');
-// Dropdown Pilih Ujian pada Laporan & Analisis
 const examOpts = '<option value="">-- Pilih Jadwal Ujian --</option>' +
 STATE.master.exams.map(ex => `<option value="${ex.ExamID}">${escapeHtml(ex.ExamTitle)} (${escapeHtml(ex.SubjectName)} - ${escapeHtml(ex.ExamDate)})</option>`).join('');
 document.getElementById('reportExamSelect').innerHTML = examOpts;
@@ -2510,7 +2577,7 @@ if (cardCls) cardCls.innerHTML = clsFilter.innerHTML;
 const attCls = document.getElementById('printAttClassSelect');
 if (attCls) attCls.innerHTML = clsFilter.innerHTML;
 }
-/* ================= PENGATURAN IDENTITAS SEKOLAH ================= */
+/* ================= PENGATURAN SEKOLAH ================= */
 async function handleSaveSchoolSettings(e) {
 e.preventDefault();
 const payload = {
@@ -2539,21 +2606,22 @@ showToast(res.message, 'success');
 showToast(res.message, 'error');
 }
 }
-/* ================= MODAL ENGINE UMUM ================= */
+/* ================= MODAL ENGINE ================= */
 function openUniversalModal(title, bodyHtml, footerHtml, isLarge = false) {
-destroyTinyEditors();
+try { destroyTinyEditors(); } catch (e) {}
 document.getElementById('universalModalTitle').innerHTML = title;
 document.getElementById('universalModalBody').innerHTML = bodyHtml;
 document.getElementById('universalModalFooter').innerHTML = footerHtml || '';
 const box = document.getElementById('universalModalBox');
 box.classList.toggle('modal-lg', isLarge);
 document.getElementById('universalModal').classList.remove('hidden');
+document.getElementById('universalModalBody').scrollTop = 0;
 }
 function closeUniversalModal() {
-destroyTinyEditors();
+try { destroyTinyEditors(); } catch (e) {}
 document.getElementById('universalModal').classList.add('hidden');
 }
-/* ================= CRUD 1: DATA GURU ================= */
+/* ================= CRUD GURU ================= */
 function renderTeachersTable() {
 const q = (document.getElementById('searchTeacherInput').value || '').toLowerCase();
 const subjMap = {};
@@ -2658,7 +2726,7 @@ refreshTeacherData();
 showToast(res.message, 'error');
 }
 }
-/* ================= CRUD 2: DATA MATA PELAJARAN ================= */
+/* ================= CRUD MATA PELAJARAN ================= */
 function renderSubjectsTable() {
 const tbody = document.getElementById('subjectsTableBody');
 if (STATE.master.subjects.length === 0) {
@@ -2718,7 +2786,7 @@ showToast(res.message, 'success');
 refreshTeacherData();
 }
 }
-/* ================= CRUD 3: DATA KELAS ================= */
+/* ================= CRUD KELAS ================= */
 function renderClassesTable() {
 const tbody = document.getElementById('classesTableBody');
 if (STATE.master.classes.length === 0) {
@@ -2783,7 +2851,7 @@ showToast(res.message, 'success');
 refreshTeacherData();
 }
 }
-/* ================= CRUD 4: DATA SISWA & IMPOR EXCEL ================= */
+/* ================= CRUD SISWA ================= */
 function renderStudentsTable() {
 const q = (document.getElementById('searchStudentInput').value || '').toLowerCase();
 const clsFilter = document.getElementById('filterStudentClass').value;
@@ -2919,7 +2987,7 @@ showToast('Gagal membaca file Excel: ' + err.message, 'error');
 };
 reader.readAsArrayBuffer(file);
 }
-/* ================= CRUD 5: BANK SOAL ================= */
+/* ================= CRUD BANK SOAL ================= */
 function renderBanksTable() {
 const tbody = document.getElementById('banksTableBody');
 if (STATE.master.banks.length === 0) {
@@ -3019,7 +3087,7 @@ showToast(res.message, 'success');
 refreshTeacherData();
 }
 }
-/* ================= CRUD 6: EDITOR & PENGELOLAAN 5 JENIS SOAL (TINYMCE) ================= */
+/* ================= DAFTAR & EDITOR SOAL ================= */
 async function loadFilteredQuestions() {
 const filters = {
 BankID: document.getElementById('filterQBank').value,
@@ -3071,13 +3139,18 @@ ${imgThumb}
 }).join('');
 renderMathJax(tbody);
 }
-function openQuestionModal(questionId = '') {
-if (STATE.master.banks.length === 0) {
+async function openQuestionModal(questionId = '') {
+try {
+if (!STATE.master.banks || STATE.master.banks.length === 0) {
+try { await refreshTeacherData(); } catch (e) {}
+}
+if (!STATE.master.banks || STATE.master.banks.length === 0) {
 showToast('Buat Bank Soal terlebih dahulu sebelum menambahkan butir soal.', 'warning');
 switchTeacherTab('tabBanks');
 return;
 }
-const q = STATE.questionsList.find(x => x.QuestionID === questionId) || {
+const found = STATE.questionsList.find(x => String(x.QuestionID) === String(questionId));
+const q = found || {
 BankID: document.getElementById('filterQBank').value || STATE.master.banks[0].BankID,
 QuestionType: 'PG',
 Difficulty: 'Sedang',
@@ -3128,20 +3201,31 @@ const body = `
 <div id="mdlScoringModeWrap" class="form-group ${q.QuestionType === 'PGK' ? '' : 'hidden'}">
 <label>Metode Penilaian Pilihan Ganda Kompleks (PGK)</label>
 <select id="mdlQScoringMode" class="form-control">
-<option value="PARTIAL" ${q.ScoringMode !== 'FULL' ? 'selected' : ''}>Skor Parsial Proporsional (Sesuai ketepatan pilihan benar dikurangi pilihan salah)</option>
-<option value="FULL" ${q.ScoringMode === 'FULL' ? 'selected' : ''}>Benar Penuh Mutlak (Harus tepat semua pilihan baru mendapat nilai)</option>
+<option value="PARTIAL" ${q.ScoringMode !== 'FULL' ? 'selected' : ''}>Skor Parsial Proporsional</option>
+<option value="FULL" ${q.ScoringMode === 'FULL' ? 'selected' : ''}>Benar Penuh Mutlak</option>
 </select>
 </div>
 <div class="form-group">
 <label>Teks Pertanyaan / Instruksi Soal *</label>
-<textarea id="mdlQText" class="form-control rte-question" rows="5" placeholder="Tuliskan teks soal di sini...">${escapeHtml(q.QuestionText || '')}</textarea>
+<div class="rte-fallback-bar">
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('mdlQText','bold')" title="Tebal"><b>B</b></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('mdlQText','italic')" title="Miring"><i>I</i></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('mdlQText','underline')" title="Garis Bawah"><u>U</u></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('mdlQText','ul')" title="Daftar Butir"><i class="fa-solid fa-list-ul"></i></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('mdlQText','ol')" title="Daftar Nomor"><i class="fa-solid fa-list-ol"></i></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('mdlQText','math','frac')" title="Pecahan">a/b</button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('mdlQText','math','pow')" title="Pangkat">x²</button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('mdlQText','math','sqrt')" title="Akar">√x</button>
+<span id="rteStatusChip" class="rte-status-chip"><i class="fa-solid fa-spinner fa-spin"></i> Menyiapkan editor…</span>
+</div>
+<textarea id="mdlQText" class="form-control rte-question" rows="6" oninput="scheduleRtePreview()" placeholder="Tuliskan teks soal di sini...">${escapeHtml(q.QuestionText || '')}</textarea>
 <div class="rte-hint">
-<i class="fa-solid fa-circle-info"></i> Gunakan <strong>menubar & toolbar formatting</strong> di atas untuk tebal/miring, warna, daftar, tabel, gambar, dan rumus (tombol <strong>∑ Rumus</strong>). Rumus LaTeX dirender otomatis pada preview di bawah.
+<i class="fa-solid fa-circle-info"></i> Editor kaya (menubar + toolbar formatting, tabel, gambar, rumus) aktif otomatis. Bila CDN diblokir jaringan, tombol format di atas tetap berfungsi penuh.
 </div>
 </div>
 <div class="form-grid" style="align-items:end; background:#f8fafc; padding:12px; border-radius:8px; border:1px solid var(--border); margin-bottom:16px;">
 <div class="form-group" style="margin:0;">
-<label>URL Gambar Soal (Atau Unggah File Gambar di Sebelah Kanan)</label>
+<label>URL Gambar Soal (Atau Unggah File di Sebelah Kanan)</label>
 <input type="text" id="mdlQImageUrl" class="form-control" oninput="scheduleRtePreview()" value="${escapeHtml(q.QuestionImageURL || '')}" placeholder="https://...">
 </div>
 <div class="form-group" style="margin:0;">
@@ -3150,7 +3234,7 @@ const body = `
 </div>
 </div>
 <div id="mdlOptionsCard" class="card ${q.QuestionType === 'ESSAY' ? 'hidden' : ''}" style="padding:16px; background:#f8fafc;">
-<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px; flex-wrap:wrap;">
 <strong id="mdlOptionsHeaderTitle">Daftar Pilihan Jawaban & Kunci</strong>
 <button type="button" class="btn btn-outline btn-sm" onclick="addEditorOptionRow()">
 <i class="fa-solid fa-plus"></i> Tambah Baris Opsi / Pernyataan
@@ -3159,7 +3243,7 @@ const body = `
 <div id="mdlOptionsContainer"></div>
 </div>
 <div id="mdlEssayInfoBox" class="card ${q.QuestionType === 'ESSAY' ? '' : 'hidden'}" style="padding:14px; background:#fefce8; border:1px solid #fde047; color:#854d0e; font-size:13px;">
-<i class="fa-solid fa-pen-nib"></i> <strong>Mode Soal Essay / Uraian:</strong> Soal ini tidak diperiksa secara otomatis oleh sistem. Siswa akan mengetik jawaban uraian secara bebas, dan seluruh jawaban siswa dapat dibaca maupun diekspor oleh Guru di menu <strong>Laporan Hasil Ujian</strong>.
+<i class="fa-solid fa-pen-nib"></i> <strong>Mode Soal Essay / Uraian:</strong> Soal ini tidak diperiksa otomatis. Jawaban siswa dapat dibaca dan diekspor Guru di menu <strong>Laporan Hasil Ujian</strong>.
 </div>
 <div class="card" style="background:#f0f9ff; border:1px solid #bae6fd; padding:14px; margin-bottom:16px;">
 <div style="font-weight:700; font-size:12.5px; color:var(--primary-dark); margin-bottom:8px; display:flex; align-items:center; gap:6px;">
@@ -3168,8 +3252,8 @@ const body = `
 <div id="mdlQRealtimePreview" style="background:#fff; padding:12px; border-radius:8px; border:1px solid #e0f2fe;"></div>
 </div>
 <div class="form-group">
-<label>Pembahasan Soal (Opsional - Ditampilkan jika diizinkan Guru)</label>
-<textarea id="mdlQDiscussion" class="form-control rte-discussion" rows="3">${escapeHtml(q.Discussion || '')}</textarea>
+<label>Pembahasan Soal (Opsional)</label>
+<textarea id="mdlQDiscussion" class="form-control rte-discussion" rows="3" oninput="scheduleRtePreview()">${escapeHtml(q.Discussion || '')}</textarea>
 </div>
 `;
 const footer = `
@@ -3180,7 +3264,10 @@ openUniversalModal(questionId ? 'Edit Butir Soal' : 'Tambah Butir Soal Baru', bo
 window._editorCurrentOptions = JSON.parse(JSON.stringify(q.Options || []));
 window._editorPrevQType = q.QuestionType;
 renderEditorOptionsRows();
-initQuestionMainEditors();
+setTimeout(() => { initQuestionMainEditors(); }, 40);
+} catch (err) {
+showToast('Gagal membuka form soal: ' + ((err && err.message) ? err.message : String(err)), 'error');
+}
 }
 function handleEditorQuestionTypeChange() {
 const qType = document.getElementById('mdlQType').value;
@@ -3200,7 +3287,7 @@ renderEditorOptionsRows();
 return;
 }
 if (qType === 'PG' || qType === 'PGK') {
-if (window._editorCurrentOptions.length < 4) {
+if (!window._editorCurrentOptions || window._editorCurrentOptions.length < 4) {
 window._editorCurrentOptions = ['A', 'B', 'C', 'D'].map((lbl, i) => ({
 OptionLabel: lbl, OptionText: '', OptionImageURL: '', PairText: '', IsCorrect: i === 0 ? 'TRUE' : 'FALSE'
 }));
@@ -3223,7 +3310,10 @@ function syncEditorDOMToOptionsState(typeOverride) {
 const typeEl = document.getElementById('mdlQType');
 if (!typeEl) return;
 const rows = document.querySelectorAll('.editor-opt-row');
-if (rows.length === 0) return;
+if (rows.length === 0) {
+if (typeEl.value === 'ESSAY') window._editorCurrentOptions = [];
+return;
+}
 const qType = typeOverride || typeEl.value;
 const updated = [];
 rows.forEach((row, idx) => {
@@ -3318,7 +3408,13 @@ keyControlHtml = `
 const pairBlock = qType === 'MENJODOHKAN' ? `
 <div style="margin-top:8px;">
 <label style="display:block; font-size:12px; font-weight:600; color:#334155; margin-bottom:6px;">Pasangan Jawaban Benar #${label}</label>
-<textarea id="optPair_${idx}" class="form-control rte-pair" rows="2">${escapeHtml(o.PairText || '')}</textarea>
+<div class="rte-fallback-bar">
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optPair_${idx}','bold')"><b>B</b></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optPair_${idx}','italic')"><i>I</i></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optPair_${idx}','math','frac')">a/b</button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optPair_${idx}','math','sqrt')">√x</button>
+</div>
+<textarea id="optPair_${idx}" class="form-control rte-pair" rows="2" oninput="scheduleRtePreview()">${escapeHtml(o.PairText || '')}</textarea>
 </div>` : '';
 return `
 <div class="editor-opt-row" style="background:#fff; border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:10px;">
@@ -3329,7 +3425,15 @@ ${keyControlHtml}
 <button type="button" class="btn btn-danger btn-sm" onclick="removeEditorOptionRow(${idx})" title="Hapus baris"><i class="fa-solid fa-xmark"></i></button>
 </div>
 </div>
-<textarea id="optText_${idx}" class="form-control rte-opt" rows="2">${escapeHtml(o.OptionText || '')}</textarea>
+<div class="rte-fallback-bar">
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optText_${idx}','bold')" title="Tebal"><b>B</b></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optText_${idx}','italic')" title="Miring"><i>I</i></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optText_${idx}','underline')" title="Garis Bawah"><u>U</u></button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optText_${idx}','math','frac')" title="Pecahan">a/b</button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optText_${idx}','math','pow')" title="Pangkat">x²</button>
+<button type="button" class="btn btn-outline btn-sm" onclick="applyRteFormat('optText_${idx}','math','sqrt')" title="Akar">√x</button>
+</div>
+<textarea id="optText_${idx}" class="form-control rte-opt" rows="2" oninput="scheduleRtePreview()">${escapeHtml(o.OptionText || '')}</textarea>
 ${pairBlock}
 <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:8px;">
 <input type="text" class="form-control opt-img-url" oninput="scheduleRtePreview()" value="${escapeHtml(o.OptionImageURL || '')}" placeholder="URL Gambar ${label} (Opsional)" style="font-size:12px; padding:6px 10px;">
@@ -3337,8 +3441,8 @@ ${pairBlock}
 </div>
 </div>`;
 }).join('');
-initOptionEditors();
 updateRealtimeQuestionPreview();
+setTimeout(() => { initOptionEditors(); }, 40);
 }
 async function submitQuestionModal(questionId) {
 syncEditorDOMToOptionsState();
@@ -3436,15 +3540,13 @@ refreshTeacherData();
 loadFilteredQuestions();
 }
 }
-/* ================= FITUR UTAMA: IMPOR SOAL MICROSOFT WORD (.DOCX) + GAMBAR ================= */
+/* ================= IMPOR WORD ================= */
 async function handleDownloadWordTemplate() {
 const res = await callBackend('generateOfficialWordTemplate', [STATE.token], 'Menyiapkan dokumen Template Word (.docx)...');
 if (res && res.success && res.base64Docx) {
 const byteCharacters = atob(res.base64Docx);
 const byteNumbers = new Array(byteCharacters.length);
-for (let i = 0; i < byteCharacters.length; i++) {
-byteNumbers[i] = byteCharacters.charCodeAt(i);
-}
+for (let i = 0; i < byteCharacters.length; i++) byteNumbers[i] = byteCharacters.charCodeAt(i);
 const byteArray = new Uint8Array(byteNumbers);
 const blob = new Blob([byteArray], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 const link = document.createElement('a');
@@ -3653,9 +3755,7 @@ showToast('Tidak ada soal valid untuk diimpor. Perbaiki soal yang berwarna merah
 return;
 }
 if (validQuestions.length < STATE.wordPreviewList.length) {
-if (!confirm(`Terdapat ${STATE.wordPreviewList.length - validQuestions.length} soal yang belum valid dan akan dilewati. Lanjutkan mengimpor ${validQuestions.length} soal yang valid?`)) {
-return;
-}
+if (!confirm(`Terdapat ${STATE.wordPreviewList.length - validQuestions.length} soal yang belum valid dan akan dilewati. Lanjutkan mengimpor ${validQuestions.length} soal yang valid?`)) return;
 }
 const res = await callBackend('commitWordImportQuestions', [STATE.token, bankId, validQuestions], 'Menyimpan ' + validQuestions.length + ' soal ke Bank Soal...');
 if (res.success) {
@@ -3667,7 +3767,7 @@ openQuestionsOfBank(bankId);
 showToast(res.message, 'error');
 }
 }
-/* ================= CRUD 7: MANAJEMEN UJIAN ================= */
+/* ================= MANAJEMEN UJIAN ================= */
 function renderDashboardExamsTable() {
 const tbody = document.getElementById('dashboardExamsTableBody');
 const list = STATE.master.exams.slice().reverse().slice(0, 8);
@@ -3854,11 +3954,11 @@ const body = `
 </div>
 <div class="form-group">
 <label>Batas Maks. Kecurangan (0 = Hanya Peringatan)</label>
-<input type="number" id="mdlExMaxCheat" class="form-control" value="${ex.MaxCheatViolations || 0}" min="0" max="50" title="Jika > 0, ujian otomatis dihentikan & dikumpulkan saat siswa mencapai batas pelanggaran pindah tab">
+<input type="number" id="mdlExMaxCheat" class="form-control" value="${ex.MaxCheatViolations || 0}" min="0" max="50">
 </div>
 <div class="form-group">
 <label>Waktu Minimal Selesai (Menit, 0 = Bebas)</label>
-<input type="number" id="mdlExMinSubmit" class="form-control" value="${ex.MinSubmitMinutes || 0}" min="0" max="300" title="Jika > 0, tombol Selesai Ujian baru aktif setelah siswa mengerjakan selama menit ini">
+<input type="number" id="mdlExMinSubmit" class="form-control" value="${ex.MinSubmitMinutes || 0}" min="0" max="300">
 </div>
 </div>
 <div id="mdlManualQuestionsBox" class="card hidden" style="background:#f8fafc; padding:14px;">
@@ -3888,9 +3988,7 @@ openUniversalModal(examId ? 'Edit Konfigurasi Ujian' : 'Buat Jadwal Ujian Baru',
 window._examPreselectedQuestionIds = [];
 if (examId && ex.SelectionMethod === 'MANUAL') {
 const selRes = await callBackend('getExamSelectedQuestionIds', [STATE.token, examId], null);
-if (selRes && selRes.success) {
-window._examPreselectedQuestionIds = selRes.questionIds || [];
-}
+if (selRes && selRes.success) window._examPreselectedQuestionIds = selRes.questionIds || [];
 }
 toggleExamSelectionMethodUI();
 await loadBankQuestionsForExamModal();
@@ -3965,7 +4063,7 @@ showToast(res.message, 'success');
 refreshTeacherData();
 }
 }
-/* ================= LAPORAN HASIL UJIAN & ANALISIS BUTIR SOAL ================= */
+/* ================= LAPORAN & ANALISIS ================= */
 async function loadExamResultsAndAnalysis(mode) {
 const selectEl = mode === 'RESULTS'
 ? document.getElementById('reportExamSelect')
@@ -3975,7 +4073,6 @@ if (!examId) {
 showToast('Pilih jadwal ujian terlebih dahulu.', 'warning');
 return;
 }
-// Sinkronkan kedua dropdown
 document.getElementById('reportExamSelect').value = examId;
 document.getElementById('analysisExamSelect').value = examId;
 const res = await callBackend('calculateExamItemAnalysis', [STATE.token, examId], 'Menghitung hasil ujian & analisis kualitas butir soal...');
@@ -4014,9 +4111,7 @@ tbody.innerHTML = (data.participantResults || []).map((r, idx) => `
 <td>${r.UnansweredCount}</td>
 <td>${r.TotalScoreObtained} / ${r.TotalMaxScore}</td>
 <td><span class="badge badge-blue" style="font-size:13.5px;">${r.FinalGrade}</span></td>
-<td>
-<span class="badge ${r.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-red'}">${escapeHtml(r.IsPassed)}</span>
-</td>
+<td><span class="badge ${r.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-red'}">${escapeHtml(r.IsPassed)}</span></td>
 <td class="no-print">
 <button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal('${r.ParticipantID}')">
 <i class="fa-solid fa-eye"></i> Detail Jawaban
@@ -4033,7 +4128,6 @@ document.getElementById('anlRetainedCount').textContent = st.retainedCount;
 document.getElementById('anlRevisedCount').textContent = st.revisedCount;
 document.getElementById('anlDiscardedCount').textContent = st.discardedCount;
 document.getElementById('anlGroupSize').textContent = st.upperLowerGroupSize + ' Siswa';
-// Render Grafik Distribusi Nilai & Kesukaran
 const dist = st.gradeDistribution || {};
 const distBarsHtml = Object.keys(dist).map(range => {
 const cnt = dist[range];
@@ -4068,11 +4162,9 @@ ${distBarsHtml}
 </div>
 </div>
 `;
-// Render Tabel Detail Butir Soal
 const tbody = document.getElementById('itemAnalysisTableBody');
 tbody.innerHTML = items.map(item => {
 const keyStr = typeof item.AnswerKey === 'object' ? JSON.stringify(item.AnswerKey) : String(item.AnswerKey);
-// Rincian distribusi opsi untuk PG / PGK
 let distHtml = '-';
 if (item.QuestionType === 'PG' || item.QuestionType === 'PGK') {
 const dMap = item.OptionDistribution || {};
@@ -4236,7 +4328,7 @@ const footer = `<button class="btn btn-primary" onclick="closeUniversalModal()">
 openUniversalModal('Rincian Jawaban & Pembahasan: ' + escapeHtml(res.exam.ExamTitle), body, footer, true);
 renderMathJax(document.getElementById('universalModalBody'));
 }
-/* ================= DASHBOARD SISWA & RUANG PENGERJAAN UJIAN ================= */
+/* ================= DASHBOARD SISWA & RUANG UJIAN ================= */
 async function loadStudentDashboard() {
 const res = await callBackend('getStudentDashboardBundle', [STATE.token], 'Memuat jadwal ujian Anda...');
 if (!res || !res.success) return;
@@ -4287,7 +4379,6 @@ ${renderExamStatusBadge(ex.Status)}
 `;
 }).join('');
 }
-// Render Tabel Riwayat Siswa
 const hBody = document.getElementById('studentHistoryTableBody');
 const history = res.history || [];
 if (history.length === 0) {
@@ -4386,9 +4477,7 @@ renderCurrentExamQuestion();
 renderExamNavGrid();
 }
 function startExamCountdownTimer() {
-if (STATE.examRunner.timerInterval) {
-clearInterval(STATE.examRunner.timerInterval);
-}
+if (STATE.examRunner.timerInterval) clearInterval(STATE.examRunner.timerInterval);
 updateTimerDisplay();
 STATE.examRunner.timerInterval = setInterval(() => {
 STATE.examRunner.remainingSeconds--;
@@ -4481,9 +4570,7 @@ const curVal = saved.answer ? String(saved.answer) : '';
 area.innerHTML = (q.Options || []).map((opt, optIdx) => {
 const displayLabel = String.fromCharCode(65 + optIdx);
 const selected = curVal === String(opt.OptionLabel);
-const imgHtml = opt.OptionImageURL
-? `<img src="${escapeHtml(opt.OptionImageURL)}" class="q-image-preview" style="max-height:180px;">`
-: '';
+const imgHtml = opt.OptionImageURL ? `<img src="${escapeHtml(opt.OptionImageURL)}" class="q-image-preview" style="max-height:180px;">` : '';
 return `
 <div class="option-choice-card ${selected ? 'selected' : ''}" onclick="handleSelectPGAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}')">
 <input type="radio" name="runnerPgOpt" ${selected ? 'checked' : ''} style="margin-top:4px; transform:scale(1.2);">
@@ -4499,9 +4586,7 @@ const curArr = Array.isArray(saved.answer) ? saved.answer : [];
 area.innerHTML = (q.Options || []).map((opt, optIdx) => {
 const displayLabel = String.fromCharCode(65 + optIdx);
 const selected = curArr.includes(String(opt.OptionLabel));
-const imgHtml = opt.OptionImageURL
-? `<img src="${escapeHtml(opt.OptionImageURL)}" class="q-image-preview" style="max-height:180px;">`
-: '';
+const imgHtml = opt.OptionImageURL ? `<img src="${escapeHtml(opt.OptionImageURL)}" class="q-image-preview" style="max-height:180px;">` : '';
 return `
 <div class="option-choice-card ${selected ? 'selected' : ''}" onclick="handleTogglePGKAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}')">
 <input type="checkbox" ${selected ? 'checked' : ''} style="margin-top:4px; transform:scale(1.2);">
@@ -4611,11 +4696,8 @@ triggerAutoSaveAnswer(questionId);
 function handleTogglePGKAnswer(questionId, optionLabel) {
 const cur = STATE.examRunner.answers[questionId] || { answer: [], isDoubt: false };
 let arr = Array.isArray(cur.answer) ? [...cur.answer] : [];
-if (arr.includes(optionLabel)) {
-arr = arr.filter(x => x !== optionLabel);
-} else {
-arr.push(optionLabel);
-}
+if (arr.includes(optionLabel)) arr = arr.filter(x => x !== optionLabel);
+else arr.push(optionLabel);
 cur.answer = arr;
 STATE.examRunner.answers[questionId] = cur;
 renderCurrentExamQuestion();
@@ -4665,9 +4747,7 @@ answer: entry.answer,
 isDoubt: entry.isDoubt
 }], null);
 if (res && res.success) {
-if (typeof res.remainingSeconds === 'number') {
-STATE.examRunner.remainingSeconds = res.remainingSeconds;
-}
+if (typeof res.remainingSeconds === 'number') STATE.examRunner.remainingSeconds = res.remainingSeconds;
 indicator.innerHTML = '<i class="fa-solid fa-circle-check"></i> Jawaban Tersimpan Otomatis';
 } else if (res && res.code === 'TIME_EXPIRED') {
 handleAutoTimeoutSubmit();
@@ -4731,9 +4811,7 @@ const res = await callBackend(
 );
 if (res && res.success) {
 _cheatListenerActive = false;
-if (STATE.examRunner.timerInterval) {
-clearInterval(STATE.examRunner.timerInterval);
-}
+if (STATE.examRunner.timerInterval) clearInterval(STATE.examRunner.timerInterval);
 document.getElementById('examRunnerView').classList.add('hidden');
 document.getElementById('studentDashboardView').classList.remove('hidden');
 if (res.showScore && res.result) {
@@ -4749,23 +4827,19 @@ showToast((res && res.message) ? res.message : 'Gagal mengumpulkan ujian. Silaka
 showToast('Koneksi terputus saat mengumpulkan ujian. Jawaban Anda tetap aman, silakan coba lagi.', 'error');
 }
 }
-/* =====================================================================
-MODUL TAMBAHAN: MATHJAX, KECURANGAN PINDAH TAB, MONITORING, CETAK, & PREVIEW REALTIME
-===================================================================== */
+/* ================= MATHJAX, ANTI-CURANG, MONITORING, CETAK ================= */
 function renderMathJax(el) {
 if (window.MathJax && window.MathJax.typesetPromise) {
 try { if (window.MathJax.typesetClear) window.MathJax.typesetClear(el ? [el] : undefined); } catch (e) {}
 window.MathJax.typesetPromise(el ? [el] : undefined).catch(() => {});
 }
 }
-/* --- DETEKSI KECURANGAN PINDAH TAB (SISWA) --- */
 let _cheatCount = 0;
 let _cheatListenerActive = false;
 let _lastCheatTimestamp = 0;
 function handleExamCheatEvent(reason) {
 if (!_cheatListenerActive || !STATE.examRunner.participantId) return;
 const now = Date.now();
-// Debounce 1.5 detik agar blur + visibilitychange tidak dihitung 2x untuk 1 aksi
 if (now - _lastCheatTimestamp < 1500) return;
 _lastCheatTimestamp = now;
 _cheatCount++;
@@ -4791,16 +4865,11 @@ return;
 showToast(`PERINGATAN KECURANGAN (#${_cheatCount}${maxCheat > 0 ? '/' + maxCheat : ''}): Anda terdeteksi ${reason.replace(/_/g, ' ')}! Aktivitas ini dicatat ke Admin.`, 'error');
 }
 document.addEventListener('visibilitychange', () => {
-if (document.hidden && _cheatListenerActive) {
-handleExamCheatEvent('PINDAH_TAB_ATAU_MINIMIZE');
-}
+if (document.hidden && _cheatListenerActive) handleExamCheatEvent('PINDAH_TAB_ATAU_MINIMIZE');
 });
 window.addEventListener('blur', () => {
-if (_cheatListenerActive) {
-handleExamCheatEvent('KELUAR_JENDELA_UJIAN');
-}
+if (_cheatListenerActive) handleExamCheatEvent('KELUAR_JENDELA_UJIAN');
 });
-/* --- MONITORING UJIAN & RESET LOGIN (ADMIN) --- */
 async function loadMonitoringData() {
 const examId = document.getElementById('monitoringExamSelect').value;
 const res = await callBackend('getExamMonitoringData', [STATE.token, examId], 'Memuat data monitoring & kecurangan...');
@@ -4840,7 +4909,7 @@ ${m.CheatCount > 0
 function openCheatLogDetailModal(idx) {
 const m = (window._monitoringCache || [])[idx];
 if (!m) return;
-const listHtml = (m.CheatDetails || []).map((log, i) => `<li style="margin-bottom:6px;">${escapeHtml(log)}</li>`).join('');
+const listHtml = (m.CheatDetails || []).map(log => `<li style="margin-bottom:6px;">${escapeHtml(log)}</li>`).join('');
 openUniversalModal(
 'Riwayat Pelanggaran Pindah Tab — ' + escapeHtml(m.StudentName),
 `<div style="font-size:13.5px;">
@@ -4856,20 +4925,15 @@ const res = await callBackend('resetStudentLogin', [STATE.token, studentId], 'Me
 if (res.success) {
 showToast(res.message, 'success');
 refreshTeacherData();
-if (!document.getElementById('tabMonitoring').classList.contains('hidden')) {
-loadMonitoringData();
-}
+if (!document.getElementById('tabMonitoring').classList.contains('hidden')) loadMonitoringData();
 } else {
 showToast(res.message, 'error');
 }
 }
-/* --- CETAK KARTU PESERTA & DAFTAR HADIR SISWA --- */
 function triggerCustomPrintArea() {
 document.body.classList.add('printing-custom-area');
 window.print();
-setTimeout(() => {
-document.body.classList.remove('printing-custom-area');
-}, 500);
+setTimeout(() => { document.body.classList.remove('printing-custom-area'); }, 500);
 }
 window.addEventListener('afterprint', () => {
 document.body.classList.remove('printing-custom-area');
@@ -4978,14 +5042,16 @@ document.getElementById('printArea').innerHTML = `
 `;
 document.getElementById('printPreviewWrapper').classList.remove('hidden');
 }
-/* --- PREVIEW SOAL REALTIME DI MODAL EDITOR (TINYMCE + MATHJAX) --- */
+/* ================= PREVIEW REALTIME EDITOR SOAL ================= */
 function updateRealtimeQuestionPreview() {
 const previewBox = document.getElementById('mdlQRealtimePreview');
 if (!previewBox) return;
 syncEditorDOMToOptionsState();
 const qText = getRteContent('mdlQText');
-const qImg = document.getElementById('mdlQImageUrl') ? document.getElementById('mdlQImageUrl').value : '';
-const qType = document.getElementById('mdlQType') ? document.getElementById('mdlQType').value : 'PG';
+const qImgEl = document.getElementById('mdlQImageUrl');
+const qImg = qImgEl ? qImgEl.value : '';
+const typeEl = document.getElementById('mdlQType');
+const qType = typeEl ? typeEl.value : 'PG';
 const opts = window._editorCurrentOptions || [];
 const optsHtml = qType === 'ESSAY'
 ? `<textarea class="form-control" rows="3" disabled placeholder="Area ketik jawaban essay siswa (tidak diperiksa otomatis)..."></textarea>`
@@ -5004,7 +5070,7 @@ ${qImg ? `<img src="${escapeHtml(qImg)}" style="max-height:180px; border-radius:
 `;
 renderMathJax(previewBox);
 }
-/* --- AUTO-SAVE DEBOUNCE UNTUK JAWABAN ESSAY SISWA --- */
+/* ================= AUTO-SAVE ESSAY SISWA ================= */
 let _essaySaveTimer = null;
 function handleInputEssayAnswer(questionId, textVal) {
 const cur = STATE.examRunner.answers[questionId] || { answer: '', isDoubt: false };
@@ -5012,9 +5078,7 @@ cur.answer = textVal;
 STATE.examRunner.answers[questionId] = cur;
 renderExamNavGrid();
 if (_essaySaveTimer) clearTimeout(_essaySaveTimer);
-_essaySaveTimer = setTimeout(() => {
-triggerAutoSaveAnswer(questionId);
-}, 900);
+_essaySaveTimer = setTimeout(() => { triggerAutoSaveAnswer(questionId); }, 900);
 }
 function flushEssayAutoSave(questionId) {
 if (_essaySaveTimer) {
@@ -5023,7 +5087,7 @@ _essaySaveTimer = null;
 }
 triggerAutoSaveAnswer(questionId);
 }
-/* --- AKSES SEMUA JAWABAN ESSAY SISWA (GURU) & EKSPOR EXCEL --- */
+/* ================= JAWABAN ESSAY (GURU) ================= */
 async function openAllEssayAnswersModal() {
 const examId = document.getElementById('reportExamSelect').value;
 if (!examId) {
@@ -5099,7 +5163,7 @@ const wb = XLSX.utils.book_new();
 XLSX.utils.book_append_sheet(wb, ws, 'Jawaban_Essay');
 XLSX.writeFile(wb, 'Jawaban_Essay_' + data.exam.ExamTitle.replace(/\s+/g, '_') + '.xlsx');
 }
-/* --- MODE PREVIEW UJIAN GURU (TAMPILAN PERSIS AKUN SISWA) --- */
+/* ================= MODE PREVIEW GURU ================= */
 async function launchTeacherExamPreview(mode, targetId) {
 let bankId = '';
 let title = 'Preview Soal';
@@ -5134,9 +5198,7 @@ showToast('Belum ada butir soal untuk ditampilkan pada preview.', 'warning');
 return;
 }
 let qList = res.questions.slice();
-if (selectedIds) {
-qList = qList.filter(q => selectedIds.includes(q.QuestionID));
-}
+if (selectedIds) qList = qList.filter(q => selectedIds.includes(q.QuestionID));
 if (qList.length === 0) {
 showToast('Tidak ada soal terpilih pada jadwal ujian ini.', 'warning');
 return;
