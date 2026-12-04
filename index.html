@@ -65,6 +65,31 @@
         }
       });
 
+      const TableRowHeight = Extension.create({
+        name: 'cbtTableRowHeight',
+        addGlobalAttributes() {
+          return [{
+            types: ['tableCell', 'tableHeader'],
+            attributes: {
+              rowMinHeight: {
+                default: null,
+                parseHTML: element => {
+                  const marked = Number(element.getAttribute('data-row-min-height'));
+                  const styled = parseFloat(element.style.height) || parseFloat(element.style.minHeight) || 0;
+                  const value = marked || styled;
+                  return Number.isFinite(value) && value >= 20 && value <= 600 ? value : null;
+                },
+                renderHTML: attributes => {
+                  const value = Number(attributes.rowMinHeight);
+                  if (!Number.isFinite(value) || value < 20 || value > 600) return {};
+                  return { 'data-row-min-height': String(Math.round(value)), style: `height:${Math.round(value)}px;min-height:${Math.round(value)}px;` };
+                }
+              }
+            }
+          }];
+        }
+      });
+
       const ResizableImage = image.default.extend({
         addAttributes() {
           return {
@@ -130,6 +155,7 @@
         Subscript: subscript.default,
         Superscript: superscript.default,
         ParagraphIndent,
+        TableRowHeight,
         VideoEmbed
       };
       window.dispatchEvent(new Event('cbt-pro-tiptap-ready'));
@@ -604,6 +630,54 @@
     .cbt-editor-shell .ProseMirror:focus { outline:none; }
     .cbt-editor-shell .ProseMirror p.is-editor-empty:first-child::before { content:attr(data-placeholder); color:#94a3b8; float:left; height:0; pointer-events:none; }
     .cbt-editor-shell .ProseMirror-selectednode { outline:2px solid #3b82f6; }
+    /* Tiptap is headless: resize handles require application CSS to be visible. */
+    .cbt-editor-content .tableWrapper { width:100%; max-width:100%; overflow-x:auto; margin:10px 0; }
+    .cbt-editor-content .tableWrapper table { width:100%; table-layout:fixed; }
+    .cbt-editor-content .column-resize-handle {
+      position:absolute; right:-4px; top:0; bottom:-2px; width:8px; z-index:15;
+      background:rgba(37,99,235,.22); pointer-events:none;
+    }
+    .cbt-editor-content .resize-cursor { cursor:col-resize; }
+    .cbt-editor-content .tableWrapper table td,
+    .cbt-editor-content .tableWrapper table th { position:relative; }
+    .cbt-editor-content [data-resize-handle] {
+      display:block !important; position:absolute; z-index:30; width:13px; height:13px;
+      border:2px solid #fff; border-radius:50%; background:#2563eb;
+      box-shadow:0 1px 5px rgba(15,23,42,.4); touch-action:none; pointer-events:auto;
+    }
+    .cbt-editor-content [data-resize-state="resizing"] { outline:2px dashed #2563eb; }
+    .cbt-editor-content img.cbt-editor-image { display:block; max-width:100%; height:auto; }
+    .cbt-editor-shell .cbt-editor-content .tableWrapper { cursor:text; }
+    .cbt-editor-shell .cbt-editor-toolbar .cbt-ed-btn[data-action="resize-column"],
+    .cbt-editor-shell .cbt-editor-toolbar .cbt-ed-btn[data-action="resize-row"],
+    .cbt-editor-shell .cbt-editor-toolbar .cbt-ed-btn[data-action="image-resize"] { font-weight:700; }
+
+    .cbt-equation-overlay { position:fixed; inset:0; z-index:30000; display:flex; align-items:center; justify-content:center; padding:18px; background:rgba(15,23,42,.62); }
+    .cbt-equation-dialog { width:min(760px,96vw); max-height:92vh; display:flex; flex-direction:column; overflow:hidden; background:#fff; border:1px solid #cbd5e1; border-radius:14px; box-shadow:0 24px 70px rgba(0,0,0,.32); color:#0f172a; }
+    .cbt-equation-header { display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid #e2e8f0; }
+    .cbt-equation-header h3 { font-size:16px; margin:0; }
+    .cbt-equation-close { width:32px; height:32px; border:0; border-radius:7px; background:transparent; font-size:23px; cursor:pointer; color:#475569; }
+    .cbt-equation-close:hover { background:#f1f5f9; }
+    .cbt-equation-tabs { display:flex; flex-wrap:wrap; gap:5px; padding:10px 14px 7px; border-bottom:1px solid #e2e8f0; background:#f8fafc; }
+    .cbt-equation-tab { border:1px solid #cbd5e1; background:#fff; border-radius:7px; padding:7px 11px; font-size:12px; cursor:pointer; color:#334155; }
+    .cbt-equation-tab.active { border-color:#2563eb; background:#dbeafe; color:#1e40af; font-weight:700; }
+    .cbt-equation-palette { display:grid; grid-template-columns:repeat(auto-fill,minmax(54px,1fr)); gap:7px; max-height:156px; overflow:auto; padding:12px 16px; border-bottom:1px solid #e2e8f0; }
+    .cbt-equation-symbol { min-height:42px; border:1px solid #dbe2ea; border-radius:7px; background:#fff; cursor:pointer; font-size:16px; color:#0f172a; }
+    .cbt-equation-symbol:hover { background:#eff6ff; border-color:#93c5fd; color:#1d4ed8; }
+    .cbt-equation-workspace { padding:14px 16px; overflow:auto; }
+    .cbt-equation-preview-box { min-height:106px; display:flex; align-items:center; justify-content:center; padding:18px; border:2px solid #64748b; border-radius:9px; background:#fff; overflow:auto; font-size:23px; }
+    .cbt-equation-preview-box mjx-container { max-width:100%; }
+    .cbt-equation-source-input, .cbt-equation-source-code { width:100%; margin-top:10px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:7px; font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; color:#0f172a; background:#fff; }
+    .cbt-equation-source-code { min-height:90px; resize:vertical; }
+    .cbt-equation-toggle { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:12.5px; color:#334155; }
+    .cbt-equation-footer { display:flex; justify-content:flex-end; gap:9px; padding:12px 16px; border-top:1px solid #e2e8f0; background:#f8fafc; }
+    .cbt-equation-footer button { min-width:90px; }
+    @media(max-width:680px) {
+      .cbt-equation-overlay { padding:8px; }
+      .cbt-equation-dialog { width:100%; max-height:96vh; }
+      .cbt-equation-palette { grid-template-columns:repeat(5,minmax(0,1fr)); }
+      .cbt-equation-preview-box { min-height:85px; font-size:18px; }
+    }
     @media(max-width:680px) { .cbt-editor-toolbar { gap:3px; padding:6px; } .cbt-ed-select { max-width:105px; } .cbt-editor-content { padding:11px; } }
     .rich-content table { border-collapse: collapse; max-width: 100%; }
     .rich-content img { max-width: 100%; height: auto; }
@@ -2030,7 +2104,7 @@
         'P', 'BR', 'DIV', 'SPAN', 'STRONG', 'B', 'EM', 'I', 'U', 'S', 'STRIKE',
         'SUB', 'SUP', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE',
         'UL', 'OL', 'LI', 'PRE', 'CODE', 'HR', 'A', 'IMG', 'TABLE', 'THEAD',
-        'TBODY', 'TFOOT', 'TR', 'TH', 'TD', 'FIGURE', 'FIGCAPTION', 'IFRAME'
+        'TBODY', 'TFOOT', 'TR', 'TH', 'TD', 'COLGROUP', 'COL', 'FIGURE', 'FIGCAPTION', 'IFRAME'
       ]);
       const dropTags = new Set(['SCRIPT', 'STYLE', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'BUTTON', 'SVG', 'MATH']);
       const safeStyleProps = new Set([
@@ -2038,7 +2112,7 @@
         'font-style', 'text-decoration', 'text-align', 'vertical-align',
         'white-space', 'width', 'height', 'max-width', 'border', 'border-width',
         'border-style', 'border-color', 'border-collapse', 'padding', 'margin',
-        'margin-left', 'margin-right', 'display', 'line-height'
+        'margin-left', 'margin-right', 'min-height', 'display', 'line-height'
       ]);
 
       function safeUrl(raw, allowDataImage = false) {
@@ -2057,7 +2131,7 @@
           const value = probe.style.getPropertyValue(prop).trim();
           if (!safeStyleProps.has(prop)) continue;
           if (!value || /(url\s*\(|expression\s*\(|javascript:|behavior\s*:)/i.test(value)) continue;
-          if (prop === 'width' || prop === 'height' || prop === 'max-width' || prop === 'margin-left' || prop === 'margin-right') {
+          if (prop === 'width' || prop === 'height' || prop === 'max-width' || prop === 'min-height' || prop === 'margin-left' || prop === 'margin-right') {
             if (!/^(auto|none|\d+(?:\.\d+)?(?:px|%|em|rem|pt|cm|mm|in)?)$/i.test(value)) continue;
           }
           if (prop === 'display' && !/^(block|inline|inline-block)$/i.test(value)) continue;
@@ -2131,6 +2205,16 @@
             const val = node.getAttribute(attr);
             if (val && /^\d{1,2}$/.test(val) && Number(val) >= 1 && Number(val) <= 20) clean.setAttribute(attr, val);
           });
+          const rowMinHeight = node.getAttribute('data-row-min-height');
+          if (rowMinHeight && /^\d{2,3}$/.test(rowMinHeight) && Number(rowMinHeight) >= 20 && Number(rowMinHeight) <= 600) {
+            clean.setAttribute('data-row-min-height', rowMinHeight);
+          }
+        }
+        if (tag === 'COL') {
+          const width = node.getAttribute('width');
+          if (width && /^\d{1,4}$/.test(width)) clean.setAttribute('width', width);
+          const span = node.getAttribute('span');
+          if (span && /^\d{1,2}$/.test(span)) clean.setAttribute('span', span);
         }
         children.forEach(child => clean.appendChild(child));
         return clean;
@@ -3528,7 +3612,7 @@
               <button type="button" data-action="source">Edit HTML Source</button><button type="button" data-action="word-count">Word Count</button><button type="button" data-action="insert-math-inline">Sisipkan rumus LaTeX</button>
             </div></details>
             <details class="cbt-editor-menu"><summary>Table</summary><div class="cbt-editor-menu-pop">
-              <button type="button" data-action="insert-table">Insert table</button><button type="button" data-action="add-row-before">Tambah baris di atas</button><button type="button" data-action="add-row-after">Tambah baris di bawah</button><button type="button" data-action="delete-row">Hapus baris</button><button type="button" data-action="add-col-before">Tambah kolom kiri</button><button type="button" data-action="add-col-after">Tambah kolom kanan</button><button type="button" data-action="delete-col">Hapus kolom</button><button type="button" data-action="merge-cells">Gabungkan sel</button><button type="button" data-action="split-cell">Pisahkan sel</button><button type="button" data-action="delete-table">Hapus tabel</button>
+              <button type="button" data-action="insert-table">Insert table</button><button type="button" data-action="add-row-before">Tambah baris di atas</button><button type="button" data-action="add-row-after">Tambah baris di bawah</button><button type="button" data-action="delete-row">Hapus baris</button><button type="button" data-action="add-col-before">Tambah kolom kiri</button><button type="button" data-action="add-col-after">Tambah kolom kanan</button><button type="button" data-action="delete-col">Hapus kolom</button><button type="button" data-action="merge-cells">Gabungkan sel</button><button type="button" data-action="split-cell">Pisahkan sel</button><button type="button" data-action="resize-column">Atur lebar kolom…</button><button type="button" data-action="resize-row">Atur tinggi baris…</button><button type="button" data-action="reset-row-height">Reset tinggi baris</button><button type="button" data-action="delete-table">Hapus tabel</button>
             </div></details>
           </div>
           <div class="cbt-editor-toolbar" role="toolbar" aria-label="Formatting toolbar">
@@ -3573,11 +3657,15 @@
             <button type="button" class="cbt-ed-btn" data-action="image-align-left" title="Rata kiri gambar">▤◀</button>
             <button type="button" class="cbt-ed-btn" data-action="image-align-center" title="Rata tengah gambar">▣</button>
             <button type="button" class="cbt-ed-btn" data-action="image-align-right" title="Rata kanan gambar">▶▤</button>
+            <button type="button" class="cbt-ed-btn" data-action="image-resize" title="Ubah ukuran gambar">↗ Img</button>
+            <button type="button" class="cbt-ed-btn" data-action="resize-column" title="Atur lebar kolom tabel">↔ Kolom</button>
+            <button type="button" class="cbt-ed-btn" data-action="resize-row" title="Atur tinggi baris tabel">↕ Baris</button>
             <button type="button" class="cbt-ed-btn" data-action="source" title="HTML Source">HTML</button>
             <button type="button" class="cbt-ed-btn" data-action="fullscreen" title="Layar penuh">⛶</button>
             <input type="file" class="cbt-editor-image-picker hidden" accept="image/png,image/jpeg,image/gif,image/webp">
           </div>
           <div class="cbt-editor-content" data-tiptap-content="true"></div>
+          <div style="padding:5px 10px;background:#f8fafc;border-top:1px solid #eef2f7;color:#64748b;font-size:10.5px;">Tips: seret pegangan biru pada sudut gambar untuk mengubah ukuran; seret garis batas kolom tabel untuk mengubah lebar. Tinggi baris dapat diatur melalui menu Table → Atur tinggi baris.</div>
           <div class="cbt-editor-source-panel hidden">
             <textarea spellcheck="false" aria-label="HTML source"></textarea>
             <div class="cbt-editor-source-actions"><button type="button" class="btn btn-outline btn-sm" data-source-cancel>Batal</button><button type="button" class="btn btn-success btn-sm" data-source-apply>Terapkan HTML</button></div>
@@ -3647,6 +3735,254 @@
       });
     }
 
+    function getActiveTableContext(editor) {
+      if (!editor || !editor.isActive('table')) return null;
+      const $from = editor.state.selection.$from;
+      let cellDepth = -1, rowDepth = -1, tableDepth = -1;
+      for (let depth = $from.depth; depth >= 0; depth--) {
+        const node = $from.node(depth);
+        const role = node.type.spec.tableRole;
+        if (cellDepth < 0 && (role === 'cell' || role === 'header_cell')) cellDepth = depth;
+        if (rowDepth < 0 && role === 'row') rowDepth = depth;
+        if (tableDepth < 0 && role === 'table') tableDepth = depth;
+      }
+      if (cellDepth < 0 || rowDepth < 0 || tableDepth < 0) return null;
+      const row = $from.node(rowDepth);
+      const cellIndex = $from.index(rowDepth);
+      let logicalColumn = 0;
+      for (let i = 0; i < cellIndex; i++) logicalColumn += Number(row.child(i).attrs.colspan || 1);
+      return {
+        row, rowPos: $from.before(rowDepth),
+        table: $from.node(tableDepth), tablePos: $from.before(tableDepth),
+        cell: $from.node(cellDepth), cellPos: $from.before(cellDepth),
+        logicalColumn
+      };
+    }
+
+    function resizeCurrentTableRow(editor, height) {
+      const ctx = getActiveTableContext(editor);
+      if (!ctx) throw new Error('Letakkan kursor pada salah satu sel tabel terlebih dahulu.');
+      const px = Math.max(20, Math.min(600, Math.round(Number(height))));
+      if (!Number.isFinite(px)) throw new Error('Tinggi baris tidak valid.');
+      let tr = editor.state.tr;
+      ctx.row.forEach((cell, offset) => {
+        const pos = ctx.rowPos + 1 + offset;
+        tr = tr.setNodeMarkup(pos, undefined, { ...cell.attrs, rowMinHeight: px });
+      });
+      if (tr.docChanged) editor.view.dispatch(tr.scrollIntoView());
+      editor.view.focus();
+    }
+
+    function resetCurrentTableRowHeight(editor) {
+      const ctx = getActiveTableContext(editor);
+      if (!ctx) throw new Error('Letakkan kursor pada salah satu sel tabel terlebih dahulu.');
+      let tr = editor.state.tr;
+      ctx.row.forEach((cell, offset) => {
+        const pos = ctx.rowPos + 1 + offset;
+        const attrs = { ...cell.attrs, rowMinHeight: null };
+        tr = tr.setNodeMarkup(pos, undefined, attrs);
+      });
+      if (tr.docChanged) editor.view.dispatch(tr.scrollIntoView());
+      editor.view.focus();
+    }
+
+    function resizeCurrentTableColumn(editor, width) {
+      const ctx = getActiveTableContext(editor);
+      if (!ctx) throw new Error('Letakkan kursor pada salah satu sel tabel terlebih dahulu.');
+      const px = Math.max(40, Math.min(900, Math.round(Number(width))));
+      if (!Number.isFinite(px)) throw new Error('Lebar kolom tidak valid.');
+      let tr = editor.state.tr;
+      ctx.table.forEach((row, rowOffset) => {
+        let logical = 0;
+        row.forEach((cell, cellOffset) => {
+          const span = Math.max(1, Number(cell.attrs.colspan || 1));
+          if (ctx.logicalColumn >= logical && ctx.logicalColumn < logical + span) {
+            const widths = Array.isArray(cell.attrs.colwidth) ? [...cell.attrs.colwidth] : Array(span).fill(null);
+            while (widths.length < span) widths.push(null);
+            widths[ctx.logicalColumn - logical] = px;
+            const cellPos = ctx.tablePos + 1 + rowOffset + 1 + cellOffset;
+            tr = tr.setNodeMarkup(cellPos, undefined, { ...cell.attrs, colwidth: widths });
+          }
+          logical += span;
+        });
+      });
+      if (tr.docChanged) editor.view.dispatch(tr.scrollIntoView());
+      editor.view.focus();
+    }
+
+    function resizeSelectedQuestionImage(editor) {
+      if (!editor || !editor.isActive('image')) throw new Error('Klik gambar terlebih dahulu sampai gambar terpilih.');
+      const img = editor.view.dom.querySelector('.ProseMirror-selectednode img') || editor.view.dom.querySelector('img.ProseMirror-selectednode');
+      const attrs = editor.getAttributes('image') || {};
+      const naturalW = img?.naturalWidth || Number(attrs.width) || img?.clientWidth || 400;
+      const naturalH = img?.naturalHeight || Number(attrs.height) || img?.clientHeight || 300;
+      const currentW = Number(attrs.width) || img?.clientWidth || naturalW;
+      const widthInput = prompt('Lebar gambar dalam piksel (60–1200):', String(Math.round(currentW)));
+      if (widthInput === null) return;
+      const width = Math.max(60, Math.min(1200, Math.round(Number(widthInput))));
+      if (!Number.isFinite(width)) throw new Error('Lebar gambar tidak valid.');
+      const height = Math.max(40, Math.round(width * (naturalH / Math.max(1, naturalW))));
+      editor.chain().focus().updateAttributes('image', { width, height }).run();
+    }
+
+    const QUESTION_EQUATION_CATEGORIES = {
+      Basic: [
+        ['a','a'], ['b','b'], ['x','x'], ['y','y'], ['a/b','\\frac{a}{b}'], ['√x','\\sqrt{x}'], ['x²','x^{2}'], ['xᵢ','x_{i}'],
+        ['ⁿ√x','\\sqrt[n]{x}'], ['aⁿ','a^{n}'], ['|x|','\\left|x\\right|'], ['(x)','\\left(x\\right)'], ['[x]','\\left[x\\right]'], ['{x}','\\left\\{x\\right\\}']
+      ],
+      Greek: [
+        ['α','\\alpha'], ['β','\\beta'], ['γ','\\gamma'], ['δ','\\delta'], ['ε','\\epsilon'], ['θ','\\theta'], ['λ','\\lambda'], ['μ','\\mu'],
+        ['π','\\pi'], ['ρ','\\rho'], ['σ','\\sigma'], ['τ','\\tau'], ['φ','\\phi'], ['ω','\\omega'], ['Γ','\\Gamma'], ['Δ','\\Delta'], ['Θ','\\Theta'], ['Λ','\\Lambda'], ['Σ','\\Sigma'], ['Ω','\\Omega']
+      ],
+      Operators: [
+        ['+','+'], ['−','-'], ['×','\\times'], ['÷','\\div'], ['·','\\cdot'], ['±','\\pm'], ['∓','\\mp'], ['∑','\\sum_{i=1}^{n}'],
+        ['∏','\\prod_{i=1}^{n}'], ['∫','\\int_{a}^{b}'], ['∬','\\iint'], ['∮','\\oint'], ['∂','\\partial'], ['∇','\\nabla'], ['∞','\\infty'], ['√','\\sqrt{}']
+      ],
+      Relationships: [
+        ['=','='], ['≠','\\ne'], ['≈','\\approx'], ['≃','\\simeq'], ['<','\\lt'], ['>','\\gt'], ['≤','\\leq'], ['≥','\\geq'],
+        ['≡','\\equiv'], ['∝','\\propto'], ['∈','\\in'], ['∉','\\notin'], ['⊂','\\subset'], ['⊆','\\subseteq'], ['∪','\\cup'], ['∩','\\cap']
+      ],
+      Arrows: [
+        ['→','\\rightarrow'], ['←','\\leftarrow'], ['↔','\\leftrightarrow'], ['⇒','\\Rightarrow'], ['⇐','\\Leftarrow'], ['⇔','\\Leftrightarrow'],
+        ['↦','\\mapsto'], ['↑','\\uparrow'], ['↓','\\downarrow'], ['↗','\\nearrow'], ['↘','\\searrow'], ['⟶','\\longrightarrow']
+      ],
+      Delimiters: [
+        ['( )','\\left( x \\right)'], ['[ ]','\\left[ x \\right]'], ['{ }','\\left\\{ x \\right\\}'], ['| |','\\left| x \\right|'],
+        ['‖ ‖','\\left\\| x \\right\\|'], ['〈 〉','\\langle x \\rangle'], ['⌊ ⌋','\\lfloor x \\rfloor'], ['⌈ ⌉','\\lceil x \\rceil']
+      ],
+      Misc: [
+        ['ℕ','\\mathbb{N}'], ['ℤ','\\mathbb{Z}'], ['ℚ','\\mathbb{Q}'], ['ℝ','\\mathbb{R}'], ['ℂ','\\mathbb{C}'], ['°','^{\\circ}'],
+        ['x̂','\\hat{x}'], ['x̄','\\bar{x}'], ['x⃗','\\vec{x}'], ['AB̅','\\overline{AB}'], ['∴','\\therefore'], ['∵','\\because'],
+        ['lim','\\lim_{x\\to a}'], ['log','\\log'], ['ln','\\ln'], ['det','\\det'], ['min','\\min'], ['max','\\max']
+      ]
+    };
+
+    function updateQuestionEquationPreview(dialog, latex) {
+      const preview = dialog.querySelector('.cbt-equation-preview-box');
+      preview.textContent = latex.trim() ? `\\[${latex}\\]` : 'Masukkan simbol atau rumus untuk melihat pratinjau';
+      if (window.MathJax?.typesetPromise) {
+        try { window.MathJax.typesetClear?.([preview]); } catch (_) {}
+        window.MathJax.typesetPromise([preview]).catch(error => console.warn('Preview MathJax:', error));
+      }
+    }
+
+    function renderQuestionEquationPalette(dialog, category) {
+      const items = QUESTION_EQUATION_CATEGORIES[category] || [];
+      dialog.querySelector('.cbt-equation-palette').innerHTML = items.map(([label, token]) =>
+        `<button type="button" class="cbt-equation-symbol" data-latex-token="${escapeHtml(token)}" title="${escapeHtml(token)}">${escapeHtml(label)}</button>`
+      ).join('');
+      dialog.querySelectorAll('.cbt-equation-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.category === category));
+    }
+
+    function openQuestionEquationDialog(editor, shell, isBlock = false) {
+      const old = shell.querySelector('.cbt-equation-overlay');
+      if (old) old.remove();
+      const savedSelection = { from: editor.state.selection.from, to: editor.state.selection.to };
+      const overlay = document.createElement('div');
+      overlay.className = 'cbt-equation-overlay';
+      overlay.innerHTML = `
+        <section class="cbt-equation-dialog" role="dialog" aria-modal="true" aria-label="Equation Editor">
+          <header class="cbt-equation-header"><h3>Equation Editor</h3><button type="button" class="cbt-equation-close" aria-label="Tutup dialog">×</button></header>
+          <nav class="cbt-equation-tabs" aria-label="Kategori simbol">
+            ${Object.keys(QUESTION_EQUATION_CATEGORIES).map((name, i) => `<button type="button" class="cbt-equation-tab ${i === 0 ? 'active' : ''}" data-category="${name}">${name}</button>`).join('')}
+          </nav>
+          <div class="cbt-equation-palette"></div>
+          <div class="cbt-equation-workspace">
+            <div style="font-size:12px;font-weight:700;color:#334155;margin-bottom:7px;">Pratinjau persamaan</div>
+            <div class="cbt-equation-preview-box"></div>
+            <div class="cbt-equation-visual-source">
+              <label style="display:block;font-size:12px;font-weight:700;margin-top:12px;">Rangka rumus</label>
+              <input class="cbt-equation-source-input" type="text" autocomplete="off" spellcheck="false" placeholder="Contoh: \\frac{a}{b}">
+            </div>
+            <div class="cbt-equation-code-source hidden">
+              <label style="display:block;font-size:12px;font-weight:700;margin-top:12px;">Kode LaTeX</label>
+              <textarea class="cbt-equation-source-code" spellcheck="false" placeholder="Masukkan kode LaTeX di sini"></textarea>
+            </div>
+            <label class="cbt-equation-toggle"><input type="checkbox" class="cbt-equation-direct-toggle"> Directly Edit LaTeX</label>
+            <label class="cbt-equation-toggle"><input type="checkbox" class="cbt-equation-display-toggle" ${isBlock ? 'checked' : ''}> Tampilkan sebagai persamaan blok</label>
+          </div>
+          <footer class="cbt-equation-footer"><button type="button" class="btn btn-outline" data-equation-cancel>Cancel</button><button type="button" class="btn btn-primary" data-equation-done>Done</button></footer>
+        </section>`;
+      shell.appendChild(overlay);
+      const dialog = overlay.querySelector('.cbt-equation-dialog');
+      const visualInput = dialog.querySelector('.cbt-equation-source-input');
+      const codeInput = dialog.querySelector('.cbt-equation-source-code');
+      const directToggle = dialog.querySelector('.cbt-equation-direct-toggle');
+      visualInput.value = '\\frac{a}{b}';
+      updateQuestionEquationPreview(dialog, visualInput.value);
+      renderQuestionEquationPalette(dialog, 'Basic');
+
+      const currentFormula = () => directToggle.checked ? codeInput.value : visualInput.value;
+      const setFormula = value => {
+        visualInput.value = value;
+        codeInput.value = value;
+        updateQuestionEquationPreview(dialog, value);
+      };
+      const close = () => overlay.remove();
+      const insert = () => {
+        const latex = currentFormula().trim();
+        if (!latex) { showToast('Rumus LaTeX belum diisi.', 'warning'); return; }
+        const display = dialog.querySelector('.cbt-equation-display-toggle').checked;
+        const wrapped = display ? `\\[${latex}\\]` : `\\(${latex}\\)`;
+        const from = Math.max(0, Math.min(savedSelection.from, editor.state.doc.content.size));
+        const to = Math.max(from, Math.min(savedSelection.to, editor.state.doc.content.size));
+        editor.commands.insertContentAt({ from, to }, wrapped);
+        editor.commands.focus();
+        close();
+      };
+
+      dialog.addEventListener('click', event => {
+        const tab = event.target.closest('[data-category]');
+        if (tab) { renderQuestionEquationPalette(dialog, tab.dataset.category); return; }
+        const symbol = event.target.closest('[data-latex-token]');
+        if (symbol) {
+          const field = directToggle.checked ? codeInput : visualInput;
+          const token = symbol.dataset.latexToken || '';
+          const start = Number.isInteger(field.selectionStart) ? field.selectionStart : field.value.length;
+          const end = Number.isInteger(field.selectionEnd) ? field.selectionEnd : start;
+          const next = field.value.slice(0, start) + token + field.value.slice(end);
+          setFormula(next);
+          field.focus();
+          const caret = start + token.length;
+          field.setSelectionRange(caret, caret);
+          return;
+        }
+        if (event.target.closest('.cbt-equation-close, [data-equation-cancel]')) { close(); editor.commands.focus(); return; }
+        if (event.target.closest('[data-equation-done]')) { insert(); return; }
+      });
+      dialog.addEventListener('input', event => {
+        if (event.target === visualInput || event.target === codeInput) {
+          const value = event.target.value;
+          if (event.target === visualInput) codeInput.value = value; else visualInput.value = value;
+          updateQuestionEquationPreview(dialog, value);
+        }
+      });
+      directToggle.addEventListener('change', () => {
+        const useCode = directToggle.checked;
+        if (useCode) {
+          codeInput.value = visualInput.value;
+          dialog.querySelector('.cbt-equation-visual-source').classList.add('hidden');
+          dialog.querySelector('.cbt-equation-code-source').classList.remove('hidden');
+          codeInput.focus();
+          codeInput.setSelectionRange(codeInput.value.length, codeInput.value.length);
+        } else {
+          visualInput.value = codeInput.value;
+          dialog.querySelector('.cbt-equation-code-source').classList.add('hidden');
+          dialog.querySelector('.cbt-equation-visual-source').classList.remove('hidden');
+          visualInput.focus();
+          visualInput.setSelectionRange(visualInput.value.length, visualInput.value.length);
+        }
+        updateQuestionEquationPreview(dialog, currentFormula());
+      });
+      overlay.addEventListener('click', event => { if (event.target === overlay) { close(); editor.commands.focus(); } });
+      dialog.addEventListener('keydown', event => {
+        if (event.key === 'Escape') { event.preventDefault(); close(); editor.commands.focus(); }
+        if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); insert(); }
+      });
+      visualInput.focus();
+      visualInput.setSelectionRange(visualInput.value.length, visualInput.value.length);
+    }
+
     async function runQuestionEditorAction(editor, shell, action) {
       const chain = () => editor.chain().focus();
       try {
@@ -3708,14 +4044,26 @@
           case 'merge-cells': chain().mergeCells().run(); break;
           case 'split-cell': chain().splitCell().run(); break;
           case 'delete-table': chain().deleteTable().run(); break;
-          case 'insert-math-inline':
-          case 'insert-math-block': {
-            const latex = prompt('Masukkan rumus LaTeX (tanpa pembatas):', 'x^2 + y^2 = z^2');
-            if (latex === null || !latex.trim()) break;
-            const wrapped = action === 'insert-math-inline' ? `\\(${latex.trim()}\\)` : `\\[${latex.trim()}\\]`;
-            chain().insertContent(wrapped).run();
+          case 'resize-column': {
+            const ctx = getActiveTableContext(editor);
+            if (!ctx) throw new Error('Letakkan kursor pada salah satu sel tabel terlebih dahulu.');
+            const currentWidth = Array.isArray(ctx.cell.attrs.colwidth) && ctx.cell.attrs.colwidth[0] ? ctx.cell.attrs.colwidth[0] : 160;
+            const value = prompt('Lebar kolom dalam piksel (40–900). Anda juga dapat menyeret garis batas kolom pada tabel:', String(currentWidth));
+            if (value !== null) resizeCurrentTableColumn(editor, value);
             break;
           }
+          case 'resize-row': {
+            const ctx = getActiveTableContext(editor);
+            if (!ctx) throw new Error('Letakkan kursor pada salah satu sel tabel terlebih dahulu.');
+            const currentHeight = Number(ctx.cell.attrs.rowMinHeight) || 56;
+            const value = prompt('Tinggi minimum baris dalam piksel (20–600):', String(currentHeight));
+            if (value !== null) resizeCurrentTableRow(editor, value);
+            break;
+          }
+          case 'reset-row-height': resetCurrentTableRowHeight(editor); break;
+          case 'image-resize': resizeSelectedQuestionImage(editor); break;
+          case 'insert-math-inline': openQuestionEquationDialog(editor, shell, false); break;
+          case 'insert-math-block': openQuestionEquationDialog(editor, shell, true); break;
           case 'insert-symbol': {
             const symbol = prompt('Masukkan simbol khusus yang akan disisipkan:', 'Ω  α  β  π  ≤  ≥  ≠  ±  ∞  √');
             if (symbol !== null) chain().insertContent(symbol).run();
@@ -3791,7 +4139,7 @@
         return;
       }
 
-      const { Editor, StarterKit, TextStyleKit, TextAlign, Image, TableKit, Subscript, Superscript, ParagraphIndent, VideoEmbed } = window.CBTProTiptap;
+      const { Editor, StarterKit, TextStyleKit, TextAlign, Image, TableKit, Subscript, Superscript, ParagraphIndent, TableRowHeight, VideoEmbed } = window.CBTProTiptap;
       for (const host of hosts) {
         if (!host.isConnected || !host.id || window._questionRichEditors.has(host.id)) continue;
         const shell = createQuestionEditorShell(host);
@@ -3808,13 +4156,14 @@
             Image.configure({
               inline: false,
               allowBase64: false,
-              resize: { enabled: true, directions: ['top', 'bottom', 'left', 'right'], minWidth: 60, minHeight: 40, alwaysPreserveAspectRatio: true },
+              resize: { enabled: true, directions: ['top-left', 'top-right', 'bottom-left', 'bottom-right'], minWidth: 60, minHeight: 40, alwaysPreserveAspectRatio: true },
               HTMLAttributes: { class: 'cbt-editor-image' }
             }),
-            TableKit.configure({ table: { resizable: true, HTMLAttributes: { class: 'cbt-rich-table' } } }),
+            TableKit.configure({ table: { resizable: true, renderWrapper: true, handleWidth: 8, cellMinWidth: 60, lastColumnResizable: true, HTMLAttributes: { class: 'cbt-rich-table' } } }),
             Subscript,
             Superscript,
             ParagraphIndent,
+            TableRowHeight,
             VideoEmbed
           ],
           content: safeInitialContent || '<p></p>',
