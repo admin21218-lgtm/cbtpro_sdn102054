@@ -40,7 +40,7 @@
         import(TIPTAP_CDN + '@tiptap/extension-superscript@3.31.3/+esm')
       ]);
 
-      const { Extension, Node, mergeAttributes } = core;
+      const { Extension, Node, mergeAttributes, ResizableNodeView } = core;
       const ParagraphIndent = Extension.create({
         name: 'cbtParagraphIndent',
         addGlobalAttributes() {
@@ -107,6 +107,104 @@
                 return { 'data-alignment': alignment, style: styles };
               }
             }
+          };
+        },
+        // Pakai NodeView eksplisit agar hasil drag disimpan ke atribut node pada
+        // posisi ProseMirror yang benar. updateAttributes('image') bergantung
+        // pada selection aktif dan dapat tidak mengenai node yang sedang di-resize.
+        addNodeView() {
+          const editor = this.editor;
+          const imageType = this.type;
+          const resizeConfig = this.options.resize || {};
+
+          if (!resizeConfig.enabled) return null;
+          if (typeof ResizableNodeView !== 'function') {
+            console.error('ResizableNodeView tidak tersedia dari @tiptap/core.');
+            return null;
+          }
+
+          const clampDimension = (value, minimum) => {
+            const numeric = Number(value);
+            if (!Number.isFinite(numeric)) return minimum;
+            return Math.max(minimum, Math.min(10000, Math.round(numeric)));
+          };
+
+          return ({ node, getPos, HTMLAttributes }) => {
+            const img = document.createElement('img');
+            const configuredClass = HTMLAttributes.class || this.options.HTMLAttributes?.class || 'cbt-editor-image';
+
+            const applyNodeAttributes = attrs => {
+              // Sinkronkan atribut non-ukuran tanpa membawa style sementara dari drag.
+              ['src', 'alt', 'title', 'data-alignment'].forEach(name => {
+                const value = name === 'data-alignment' ? attrs.alignment : attrs[name];
+                if (value === null || value === undefined || value === '') img.removeAttribute(name);
+                else img.setAttribute(name, String(value));
+              });
+              img.className = String(configuredClass);
+              img.style.display = 'block';
+              img.style.maxWidth = '100%';
+              img.style.boxSizing = 'border-box';
+
+              const width = Number(attrs.width);
+              const height = Number(attrs.height);
+              img.style.width = Number.isFinite(width) && width > 0 ? `${Math.round(width)}px` : '';
+              img.style.height = Number.isFinite(height) && height > 0 ? `${Math.round(height)}px` : 'auto';
+
+              const alignment = ['left', 'center', 'right'].includes(attrs.alignment) ? attrs.alignment : 'center';
+              img.style.marginLeft = alignment === 'right' ? 'auto' : '0';
+              img.style.marginRight = alignment === 'left' ? 'auto' : '0';
+              if (alignment === 'center') {
+                img.style.marginLeft = 'auto';
+                img.style.marginRight = 'auto';
+              }
+            };
+
+            applyNodeAttributes(node.attrs);
+
+            return new ResizableNodeView({
+              element: img,
+              node,
+              getPos,
+              onResize: (width, height) => {
+                // Umpan balik visual langsung selama pointer/touch digeser.
+                img.style.width = `${clampDimension(width, 60)}px`;
+                img.style.height = `${clampDimension(height, 40)}px`;
+              },
+              onCommit: (width, height) => {
+                const position = getPos();
+                if (!Number.isInteger(position)) return;
+                const currentNode = editor.state.doc.nodeAt(position);
+                if (!currentNode || currentNode.type !== imageType) return;
+
+                const finalWidth = clampDimension(width, 60);
+                const finalHeight = clampDimension(height, 40);
+                const transaction = editor.state.tr.setNodeMarkup(position, undefined, {
+                  ...currentNode.attrs,
+                  width: finalWidth,
+                  height: finalHeight
+                });
+                editor.view.dispatch(transaction);
+              },
+              onUpdate: updatedNode => {
+                if (!updatedNode || updatedNode.type !== imageType) return false;
+                applyNodeAttributes(updatedNode.attrs);
+                return true;
+              },
+              options: {
+                directions: resizeConfig.directions || ['top-left', 'top-right', 'bottom-left', 'bottom-right'],
+                min: {
+                  width: Number(resizeConfig.minWidth) || 60,
+                  height: Number(resizeConfig.minHeight) || 40
+                },
+                preserveAspectRatio: resizeConfig.alwaysPreserveAspectRatio !== false,
+                className: {
+                  container: 'cbt-image-resize-container',
+                  wrapper: 'cbt-image-resize-wrapper',
+                  handle: 'cbt-image-resize-handle',
+                  resizing: 'cbt-image-resizing'
+                }
+              }
+            });
           };
         }
       });
@@ -646,13 +744,16 @@
     .cbt-editor-content .resize-cursor { cursor:col-resize; }
     .cbt-editor-content .tableWrapper table td,
     .cbt-editor-content .tableWrapper table th { position:relative; }
+    .cbt-editor-content .cbt-image-resize-container { display:inline-block; position:relative; max-width:100%; vertical-align:middle; }
+    .cbt-editor-content .cbt-image-resize-wrapper { display:inline-block; max-width:100%; }
     .cbt-editor-content [data-resize-handle] {
       display:block !important; position:absolute; z-index:30; width:13px; height:13px;
       border:2px solid #fff; border-radius:50%; background:#2563eb;
       box-shadow:0 1px 5px rgba(15,23,42,.4); touch-action:none; pointer-events:auto;
     }
-    .cbt-editor-content [data-resize-state="resizing"] { outline:2px dashed #2563eb; }
-    .cbt-editor-content img.cbt-editor-image { display:block; max-width:100%; height:auto; }
+    .cbt-editor-content [data-resize-state="resizing"],
+    .cbt-editor-content .cbt-image-resizing { outline:2px dashed #2563eb; }
+    .cbt-editor-content img.cbt-editor-image { display:block; max-width:100%; height:auto; box-sizing:border-box; }
     .cbt-editor-shell .cbt-editor-content .tableWrapper { cursor:text; }
     .cbt-editor-shell .cbt-editor-toolbar .cbt-ed-btn[data-action="resize-column"],
     .cbt-editor-shell .cbt-editor-toolbar .cbt-ed-btn[data-action="resize-row"],
@@ -2197,8 +2298,15 @@
           clean.setAttribute('src', src);
           clean.setAttribute('alt', (node.getAttribute('alt') || '').slice(0, 300));
           ['width', 'height'].forEach(attr => {
-            const val = node.getAttribute(attr);
-            if (val && /^\d{1,4}$/.test(val)) clean.setAttribute(attr, val);
+            const val = String(node.getAttribute(attr) || '').trim();
+            // NodeView resize dapat menghasilkan nilai pecahan; normalkan menjadi
+            // integer piksel yang aman agar tidak hilang saat HTML disanitasi.
+            if (/^\d{1,5}(?:\.\d{1,3})?$/.test(val)) {
+              const dimension = Number(val);
+              if (Number.isFinite(dimension) && dimension >= 1 && dimension <= 10000) {
+                clean.setAttribute(attr, String(Math.round(dimension)));
+              }
+            }
           });
           const alignment = node.getAttribute('data-alignment');
           if (['left', 'center', 'right'].includes(alignment)) clean.setAttribute('data-alignment', alignment);
