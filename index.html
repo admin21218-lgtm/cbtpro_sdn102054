@@ -122,6 +122,13 @@
             console.error('ResizableNodeView tidak tersedia dari @tiptap/core.');
             return null;
           }
+          // ResizableNodeView 3.x berlangganan event editor ('update') di
+          // konstruktor. Instance editor wajib diberikan; tanpa ini akan
+          // muncul: Cannot read properties of undefined (reading 'on').
+          if (!editor || typeof editor.on !== 'function') {
+            console.error('ResizableNodeView membutuhkan instance Tiptap Editor yang valid.');
+            return null;
+          }
 
           const clampDimension = (value, minimum) => {
             const numeric = Number(value);
@@ -164,6 +171,7 @@
             return new ResizableNodeView({
               element: img,
               node,
+              editor, // wajib untuk listener internal ResizableNodeView 3.x
               getPos,
               onResize: (width, height) => {
                 // Umpan balik visual langsung selama pointer/touch digeser.
@@ -4346,13 +4354,18 @@
         hosts.filter(host => host.isConnected).forEach(host => {
           const shell = createQuestionEditorShell(host);
           const content = shell.querySelector('.cbt-editor-content');
+          // Dalam mode fallback hanya penyuntingan teks dasar yang tersedia.
+          // Sembunyikan toolbar Tiptap agar tombol yang tidak memiliki runtime
+          // tidak terlihat seolah-olah masih dapat dijalankan.
+          shell.querySelector('.cbt-editor-menubar')?.classList.add('hidden');
+          shell.querySelector('.cbt-editor-toolbar')?.classList.add('hidden');
           content.contentEditable = 'true';
           content.innerHTML = formatRichText(host.dataset.initialContent || '');
           content.addEventListener('input', () => {
             host.dataset.initialContent = content.innerHTML;
             updateRealtimeQuestionPreview();
           });
-          shell.querySelector('.cbt-editor-status').textContent = 'Mode teks dasar — pustaka editor belum termuat';
+          shell.querySelector('.cbt-editor-status').textContent = 'Mode teks dasar — toolbar rich text nonaktif karena pustaka editor belum termuat';
         });
         showToast('Tiptap belum berhasil dimuat. Periksa koneksi CDN; konten tetap dapat disunting dalam mode dasar.', 'warning');
         return;
@@ -4389,16 +4402,21 @@
           editorProps: {
             attributes: { class: 'ProseMirror', 'data-placeholder': host.dataset.placeholder || 'Mulai menulis...' },
             handlePaste: (view, event) => {
-              const items = Array.from(event.clipboardData?.items || []);
+              const clipboard = event.clipboardData;
+              const items = Array.from(clipboard?.items || []);
               const imageItem = items.find(item => item.type && item.type.startsWith('image/'));
-              if (!imageItem) return false;
-              const file = imageItem.getAsFile();
+              const file = imageItem?.getAsFile()
+                || Array.from(clipboard?.files || []).find(item => item.type && item.type.startsWith('image/'));
               if (!file) return false;
               event.preventDefault();
               uploadQuestionEditorImage(editor, file).then(updateRealtimeQuestionPreview).catch(error => showToast(error.message, 'error'));
               return true;
             },
             handleDrop: (view, event) => {
+              // Jangan mengambil alih drag internal ProseMirror (misalnya
+              // memindahkan gambar yang sudah ada di dokumen). Browser tertentu
+              // juga mengisi dataTransfer.files untuk drag gambar internal.
+              if (view.dragging) return false;
               const files = Array.from(event.dataTransfer?.files || []);
               const file = files.find(item => item.type && item.type.startsWith('image/'));
               if (!file) return false;
@@ -4477,26 +4495,14 @@
           }
         });
 
-        // Fallback untuk drag/paste yang dikirim browser sebagai file DOM.
-        shell.querySelector('.cbt-editor-content').addEventListener('paste', event => {
-          const files = Array.from(event.clipboardData?.files || []);
-          const file = files.find(item => item.type && item.type.startsWith('image/'));
-          if (!file) return;
-          event.preventDefault();
-          uploadQuestionEditorImage(editor, file).catch(error => showToast(error.message, 'error'));
-        });
       }
     }
 
     async function uploadQuestionEditorImages() {
-      const editors = Array.from(window._questionRichEditors.values());
-      for (const editor of editors) {
-        if (editor && !editor.removed && typeof editor.uploadImages === 'function') {
-          await editor.uploadImages();
-          const host = document.getElementById(editor.id);
-          if (host) host.dataset.initialContent = editor.getContent({ format: 'html' }) || '';
-        }
-      }
+      // Upload gambar ditangani oleh uploadQuestionEditorImage(), yang
+      // mendaftarkan setiap Promise ke Set sebelum fungsi ini dapat mengambil
+      // snapshot. API uploadImages()/getContent() bukan API Tiptap dan merupakan
+      // sisa integrasi editor lama; jangan memanggilnya pada instance Tiptap.
       const pending = Array.from(window._questionEditorPendingUploads || []);
       if (pending.length) await Promise.all(pending);
     }
