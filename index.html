@@ -628,9 +628,15 @@
     .cbt-editor-shell.cbt-editor-fullscreen { position:fixed; inset:10px; z-index:10020; display:flex; flex-direction:column; overflow:auto; box-shadow:0 20px 60px rgba(15,23,42,.35); }
     .cbt-editor-shell.cbt-editor-fullscreen .cbt-editor-content { flex:1; min-height:0; overflow:auto; }
     .cbt-editor-shell .ProseMirror:focus { outline:none; }
+    .question-rich-editor-host { width:100%; min-height:220px; }
+    .question-rich-editor-host .tox-tiptap { width:100% !important; border-radius:9px; border-color:#cbd5e1; }
+    .question-rich-editor-host .tox .tox-edit-area::before { border:0; }
+    .question-rich-editor-host .tox .tox-statusbar { border-top:1px solid #e2e8f0; }
+    .cbt-tiptap-fallback { min-height:180px; padding:12px 14px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; outline:none; line-height:1.6; }
+    .cbt-tiptap-fallback:focus { border-color:var(--primary); box-shadow:0 0 0 3px rgba(29,78,216,.12); }
     .cbt-editor-shell .ProseMirror p.is-editor-empty:first-child::before { content:attr(data-placeholder); color:#94a3b8; float:left; height:0; pointer-events:none; }
     .cbt-editor-shell .ProseMirror-selectednode { outline:2px solid #3b82f6; }
-    /* Tiptap is headless: resize handles require application CSS to be visible. */
+    /* Compatibility styles for previously saved rich-text table/image HTML. */
     .cbt-editor-content .tableWrapper { width:100%; max-width:100%; overflow-x:auto; margin:10px 0; }
     .cbt-editor-content .tableWrapper table { width:100%; table-layout:fixed; }
     .cbt-editor-content .column-resize-handle {
@@ -1383,7 +1389,7 @@
           <div class="page-header">
             <div class="page-title">
               <h1>Editor & Pengelolaan Butir Soal</h1>
-              <p>Mendukung Stimulus, Rich Text Editor Tiptap, tabel, gambar, dan rumus matematika untuk pertanyaan serta opsi jawaban.</p>
+              <p>Mendukung Tiptap Community Rich Text Editor, stimulus, tabel, gambar, video, dan rumus matematika untuk pertanyaan serta opsi jawaban.</p>
             </div>
             <div style="display:flex; gap:10px;">
               <button class="btn btn-outline" onclick="switchTeacherTab('tabWordImport')">
@@ -1475,7 +1481,21 @@
               </div>
               <div class="form-group">
                 <label>Pilih File Microsoft Word (.docx) *</label>
-                <input type="file" id="wordFileInput" class="form-control" accept=".docx" required>
+                <div class="card" style="background:#f8fafc;border:1px solid var(--border);padding:12px;margin:10px 0;">
+              <strong>Aturan Template Impor Soal (.docx)</strong>
+              <ol style="margin:8px 0 0 20px;line-height:1.65;">
+                <li>Setiap soal diawali penanda <code>[SOAL]</code> pada paragraf tersendiri.</li>
+                <li>Gunakan field <code>NO:</code>, <code>JENIS:</code>, <code>BOBOT:</code>, <code>KESULITAN:</code>, opsional <code>STIMULUS:</code>, lalu <code>SOAL:</code>.</li>
+                <li>PG: tulis opsi <code>A.</code> sampai minimal <code>D.</code> dan satu <code>KUNCI: B</code>.</li>
+                <li>PGK: tulis opsi berlabel dan <code>KUNCI: A, C</code> (boleh lebih dari satu).</li>
+                <li>Menjodohkan: setiap baris memakai <code>PASANGAN_1: Pernyataan =&gt; Jawaban</code>.</li>
+                <li>Benar/Salah: setiap baris memakai <code>PERNYATAAN_1: Pernyataan =&gt; BENAR</code> atau <code>=&gt; SALAH</code>.</li>
+                <li>Esai: tulis <code>JENIS: ESSAY</code>; kunci dan opsi tidak diperlukan.</li>
+                <li>Gambar dapat disisipkan di paragraf soal atau tepat di bawah opsi terkait. Rumus Word Equation dikonversi ke LaTeX.</li>
+                <li>Jangan mengubah ejaan label field. Simpan sebagai <code>.docx</code> (maksimal 15 MB), bukan .doc/.docm.</li>
+              </ol>
+            </div>
+            <input type="file" id="wordFileInput" class="form-control" accept=".docx" required>
               </div>
             </div>
             <div style="display:flex; align-items:center; gap:12px; margin-top:8px;">
@@ -1587,6 +1607,7 @@
           </div>
 
           <div id="reportContentContainer" class="hidden">
+            <div id="reportProvisionalNote" class="hidden" style="margin-bottom:16px;padding:12px 14px;border:1px solid #f59e0b;border-radius:9px;background:#fffbeb;color:#92400e;font-size:13px;line-height:1.55;"></div>
             <!-- Kop Surat Cetak Resmi -->
             <div class="card" style="text-align:center; border-bottom:3px double #0f172a;">
               <div style="display:flex; align-items:center; justify-content:center; gap:18px;">
@@ -1766,7 +1787,7 @@
           <div class="page-header">
             <div class="page-title">
               <h1>Monitoring Ujian, Deteksi Kecurangan & Reset Login</h1>
-              <p>Pantau peserta yang berpindah tab/keluar browser secara real-time dan lakukan reset login jika peserta terkunci.</p>
+              <p>Pantau status peserta dan catatan pelanggaran dengan pembaruan otomatis setiap 15 detik. Reset login tersedia untuk administrator.</p>
             </div>
             <button class="btn btn-primary" onclick="loadMonitoringData()">
               <i class="fa-solid fa-arrows-rotate"></i> Muat Ulang Monitoring
@@ -2082,7 +2103,7 @@
 
     /**
      * Sanitasi HTML rich-text sebelum ditampilkan.
-     * Konten Tiptap dan HTML lama disanitasi sebelum ditampilkan.
+     * Dipakai untuk konten Tiptap, hasil impor Word, dan HTML lama.
      */
     function formatRichText(value) {
       if (value === null || value === undefined || value === '') return '';
@@ -2264,32 +2285,44 @@
     /* --- GENERATOR TEMPLATE WORD (.DOCX) CLIENT-SIDE (JSZIP) --- */
     async function generateOfficialWordTemplateClient() {
       const lines = [
-        'TEMPLATE RESMI IMPOR SOAL CBT PRO (MENDUKUNG GAMBAR & MATH EQUATION)',
+        'TEMPLATE RESMI IMPOR SOAL CBT PRO',
         'Petunjuk Penggunaan:',
-        '1. Pisahkan setiap nomor soal dengan penanda [SOAL].',
-        '2. Sisipkan gambar langsung di bawah baris soal atau opsi jawaban.',
-        '3. Anda dapat menulis rumus menggunakan Equation bawaan Word atau LaTeX.',
-        '--------------------------------------------------------------------------------',
+        '1. Gunakan Microsoft Word dan simpan dokumen sebagai .docx (bukan .doc atau .docm).',
+        '2. Setiap butir wajib diawali [SOAL] pada paragraf tersendiri. Jangan menghapus penanda ini.',
+        '3. Field yang didukung: NO, JENIS, BOBOT, KESULITAN, STIMULUS (opsional), SOAL, KUNCI, PEMBAHASAN.',
+        '4. Jenis soal: PG, PGK, MENJODOHKAN, BENAR_SALAH, ESSAY.',
+        '5. PG: minimal 4 opsi, label A. sampai D. (dapat dilanjutkan sampai Z.), dan tepat satu KUNCI.',
+        '6. PGK: minimal 2 opsi, KUNCI berisi satu atau lebih label dipisahkan koma, contoh KUNCI: A, C.',
+        '7. MENJODOHKAN: setiap baris gunakan PASANGAN_1: Pernyataan => Jawaban.',
+        '8. BENAR_SALAH: setiap baris gunakan PERNYATAAN_1: Pernyataan => BENAR atau => SALAH.',
+        '9. ESSAY: tidak memerlukan opsi atau KUNCI; jawaban siswa akan dikoreksi manual oleh guru.',
+        '10. Gambar: sisipkan pada paragraf soal atau pada paragraf opsi terkait. Maksimal 8 MB per gambar; PNG/JPG/GIF/WEBP.',
+        '11. Rumus: gunakan Equation bawaan Word atau teks LaTeX seperti \\(a^2+b^2=c^2\\). Rumus Word Equation sederhana dikonversi ke LaTeX.',
+        '12. Bobot menggunakan angka positif 0,5 sampai 1.000. Kesulitan: Mudah, Sedang, atau Sukar.',
+        '13. Untuk teks berlanjut beberapa paragraf, letakkan paragraf lanjutan tepat setelah field yang bersangkutan.',
+        '14. Setelah unggah, periksa preview. Soal tidak valid tidak akan disimpan.',
+        '------------------------------------------------------------',
         '[SOAL]', 'NO: 1', 'JENIS: PG', 'BOBOT: 2', 'KESULITAN: Mudah',
-        'SOAL: Zat hijau daun yang berfungsi menyerap cahaya matahari pada proses fotosintesis disebut...',
+        'STIMULUS: Perhatikan informasi berikut tentang tumbuhan hijau.',
+        'SOAL: Zat hijau daun yang menyerap energi cahaya untuk fotosintesis disebut ....',
         'A. Stomata', 'B. Klorofil', 'C. Kambium', 'D. Xilem', 'KUNCI: B',
-        'PEMBAHASAN: Klorofil adalah pigmen hijau penyerap energi cahaya.', '',
+        'PEMBAHASAN: Klorofil merupakan pigmen hijau yang menyerap energi cahaya.', '',
         '[SOAL]', 'NO: 2', 'JENIS: PGK', 'BOBOT: 3', 'KESULITAN: Sedang',
-        'SOAL: Manakah yang termasuk perangkat keluaran (Output Device)? (Pilih lebih dari satu)',
+        'SOAL: Manakah yang termasuk perangkat keluaran (output device)? Pilih semua jawaban benar.',
         'A. Monitor', 'B. Speaker', 'C. Keyboard', 'D. Printer', 'KUNCI: A, B, D',
-        'PEMBAHASAN: Monitor, Speaker, dan Printer menghasilkan keluaran.', '',
+        'PEMBAHASAN: Monitor, speaker, dan printer menghasilkan keluaran dari komputer.', '',
         '[SOAL]', 'NO: 3', 'JENIS: MENJODOHKAN', 'BOBOT: 4', 'KESULITAN: Sedang',
-        'SOAL: Pasangkan besaran pokok berikut dengan satuan SI yang tepat!',
+        'SOAL: Pasangkan besaran pokok dengan satuan SI yang tepat.',
         'PASANGAN_1: Panjang => Meter (m)', 'PASANGAN_2: Massa => Kilogram (kg)', 'PASANGAN_3: Suhu => Kelvin (K)',
-        'PEMBAHASAN: Satuan SI standar.', '',
+        'PEMBAHASAN: Setiap pasangan menghubungkan besaran dengan satuan SI yang sesuai.', '',
         '[SOAL]', 'NO: 4', 'JENIS: BENAR_SALAH', 'BOBOT: 3', 'KESULITAN: Sukar',
-        'SOAL: Tentukan apakah pernyataan berikut BENAR atau SALAH!',
-        'PERNYATAAN_1: Bumi mengelilingi matahari dalam ~365,25 hari. => BENAR',
-        'PERNYATAAN_2: Planet terdekat dari matahari adalah Venus. => SALAH',
-        'PEMBAHASAN: Planet terdekat adalah Merkurius.', '',
+        'SOAL: Tentukan apakah setiap pernyataan berikut benar atau salah.',
+        'PERNYATAAN_1: Bumi mengelilingi Matahari dalam sekitar 365,25 hari. => BENAR',
+        'PERNYATAAN_2: Planet terdekat dari Matahari adalah Venus. => SALAH',
+        'PEMBAHASAN: Planet terdekat dari Matahari adalah Merkurius.', '',
         '[SOAL]', 'NO: 5', 'JENIS: ESSAY', 'BOBOT: 10', 'KESULITAN: Sedang',
-        'SOAL: Jelaskan perbedaan besaran pokok dan besaran turunan beserta contohnya!',
-        'PEMBAHASAN: Koreksi manual oleh guru.'
+        'SOAL: Jelaskan perbedaan besaran pokok dan besaran turunan serta berikan masing-masing dua contoh.',
+        'PEMBAHASAN: Pedoman jawaban dan penilaian disiapkan guru untuk koreksi manual.'
       ];
       const escXml = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
       const bodyXml = lines.map(l => `<w:p><w:r><w:t xml:space="preserve">${escXml(l)}</w:t></w:r></w:p>`).join('');
@@ -2342,6 +2375,57 @@
       return out;
     }
 
+    function appendImportedImages(content, imageUrls) {
+      const base = String(content || '');
+      const images = (Array.isArray(imageUrls) ? imageUrls : []).filter(Boolean)
+        .map(url => `<p><img src=\"${escapeHtml(url)}\" alt=\"Gambar soal\" style=\"max-width:100%;height:auto;\"></p>`).join('');
+      return base + images;
+    }
+
+    function validateImportedQuestion(item, options = {}) {
+      const q = item || {};
+      const errors = [];
+      const type = String(q.QuestionType || '').toUpperCase();
+      const optionsList = Array.isArray(q.Options) ? q.Options : [];
+      const weight = Number(q.Weight);
+      if (!Number.isFinite(weight) || weight < 0.5 || weight > 1000) errors.push('Bobot harus antara 0,5 sampai 1.000.');
+      if (!['Mudah','Sedang','Sukar'].includes(String(q.Difficulty || 'Sedang'))) errors.push('Kesulitan harus Mudah, Sedang, atau Sukar.');
+      if (!richTextHasMeaningfulContent(q.QuestionText) && !q.QuestionImageURL) errors.push('Teks soal atau gambar soal wajib diisi.');
+      if (!['PG','PGK','MENJODOHKAN','BENAR_SALAH','ESSAY'].includes(type)) errors.push('Jenis soal tidak didukung.');
+      if (type === 'ESSAY') {
+        if (optionsList.length) q.Options = [];
+        q.AnswerKeyRaw = 'KOREKSI_MANUAL';
+      } else {
+        const minCount = type === 'PG' ? (options.minPgOptions || 4) : 2;
+        const maxCount = (type === 'PG' || type === 'PGK') ? 26 : 100;
+        if (optionsList.length < minCount) errors.push(`${type} minimal ${minCount} opsi/pernyataan.`);
+        if (optionsList.length > maxCount) errors.push(`${type} maksimal ${maxCount} opsi/pernyataan.`);
+        if (optionsList.some(o => !richTextHasMeaningfulContent(o.OptionText) && !o.OptionImageURL)) errors.push('Ada opsi/pernyataan tanpa teks atau gambar.');
+        const labels = optionsList.map(o => String(o.OptionLabel || '').trim().toUpperCase());
+        if (labels.some(x => !x) || new Set(labels).size !== labels.length) errors.push('Label opsi harus terisi dan tidak boleh duplikat.');
+        if (type === 'PG') {
+          const key = String(q.AnswerKeyRaw || '').trim().toUpperCase();
+          optionsList.forEach(o => { o.IsCorrect = String(o.OptionLabel).toUpperCase() === key; });
+          if (!key || !labels.includes(key)) errors.push('Kunci PG harus tepat satu label opsi yang tersedia.');
+        } else if (type === 'PGK') {
+          const keys = String(q.AnswerKeyRaw || '').toUpperCase().split(/[\s,;]+/).filter(Boolean);
+          optionsList.forEach(o => { o.IsCorrect = keys.includes(String(o.OptionLabel).toUpperCase()); });
+          if (!keys.length) errors.push('Kunci PGK harus memuat minimal satu label.');
+          if (new Set(keys).size !== keys.length) errors.push('Kunci PGK tidak boleh memuat label yang sama lebih dari sekali.');
+          if (keys.some(k => !labels.includes(k))) errors.push('Ada kunci PGK yang tidak cocok dengan label opsi.');
+          if (!optionsList.some(o => o.IsCorrect)) errors.push('Kunci PGK belum cocok dengan opsi.');
+        } else if (type === 'MENJODOHKAN') {
+          if (optionsList.some(o => !String(o.PairText || '').trim())) errors.push('Setiap PASANGAN harus memakai format Pernyataan => Jawaban.');
+        } else if (type === 'BENAR_SALAH') {
+          if (optionsList.some(o => !['BENAR','SALAH'].includes(String(o.PairText || '').trim().toUpperCase()))) errors.push('Setiap PERNYATAAN harus diakhiri => BENAR atau => SALAH.');
+          optionsList.forEach(o => { o.PairText = String(o.PairText || '').toUpperCase(); o.IsCorrect = o.PairText === 'BENAR'; });
+        }
+      }
+      q.errors = errors;
+      q.isValid = errors.length === 0;
+      return q;
+    }
+
     async function parseWordDocumentClient(filePayload) {
       const clean = String(filePayload.base64Data || '').replace(/^data:.*;base64,/, '');
       const zip = await JSZip.loadAsync(clean, { base64: true });
@@ -2352,15 +2436,23 @@
       const relsFile = zip.file('word/_rels/document.xml.rels');
       if (relsFile) {
         const relsDom = parser.parseFromString(await relsFile.async('string'), 'application/xml');
+        if (relsDom.querySelector('parsererror')) throw new Error('File DOCX memiliki relasi gambar yang rusak.');
         const rels = Array.from(relsDom.getElementsByTagName('Relationship'));
         for (const rel of rels) {
           const id = rel.getAttribute('Id');
           const target = rel.getAttribute('Target') || '';
+          const targetMode = (rel.getAttribute('TargetMode') || '').toLowerCase();
+          if (targetMode === 'external' || /^[a-z][a-z0-9+.-]*:/i.test(target)) continue;
           if (target.toLowerCase().includes('media/')) {
-            const mFile = zip.file('word/' + target.replace(/^\/+/, ''));
+            const normalizedTarget = new URL(target, 'https://cbt.invalid/word/document.xml').pathname.replace(/^\/+/, '');
+            if (!normalizedTarget.startsWith('word/media/')) continue;
+            const mFile = zip.file(normalizedTarget);
             if (mFile) {
               const bytes = await mFile.async('uint8array');
-              const mime = target.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+              const ext = normalizedTarget.split('.').pop().toLowerCase();
+              const mime = ({ png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp' })[ext];
+              if (!mime) continue;
+              if (bytes.byteLength > 8 * 1024 * 1024) throw new Error('Gambar di dalam dokumen melebihi batas 8 MB per gambar.');
               relMap[id] = await uploadBinaryToSupabaseStorage(bytes, mime, 'word_img_');
             }
           }
@@ -2371,44 +2463,55 @@
       const docFile = zip.file('word/document.xml');
       if (!docFile) return { success: false, message: 'Struktur word/document.xml tidak ditemukan.' };
       const dom = parser.parseFromString(await docFile.async('string'), 'application/xml');
+      if (dom.querySelector('parsererror')) throw new Error('Struktur XML dokumen Word rusak atau tidak valid.');
       const paragraphs = Array.from(dom.getElementsByTagNameNS('*', 'p'));
 
       const extractedLines = [];
       for (const p of paragraphs) {
         let text = '';
         const images = [];
-        for (const ch of p.childNodes) {
-          if (ch.localName === 'oMath' || ch.localName === 'oMathPara') {
-            const ltx = oMathNodeToLatexClient(ch).trim();
+        const walkParagraph = (node) => {
+          if (node.nodeType !== Node.ELEMENT_NODE) return;
+          if (node.localName === 'oMath' || node.localName === 'oMathPara') {
+            const ltx = oMathNodeToLatexClient(node).trim();
             if (ltx) text += ` \\(${ltx}\\) `;
-          } else if (ch.localName === 'r') {
-            for (const tNode of ch.getElementsByTagNameNS('*', 't')) text += tNode.textContent || '';
-            for (const blip of ch.getElementsByTagNameNS('*', 'blip')) {
-              const rid = blip.getAttribute('r:embed') || blip.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed');
-              if (rid && relMap[rid]) images.push(relMap[rid]);
-            }
+            return;
           }
-        }
+          if (node.localName === 't') { text += node.textContent || ''; return; }
+          if (node.localName === 'blip') {
+            const rid = node.getAttribute('r:embed') || node.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'embed');
+            if (rid && relMap[rid]) images.push(relMap[rid]);
+            return;
+          }
+          for (const child of node.childNodes) walkParagraph(child);
+        };
+        for (const child of p.childNodes) walkParagraph(child);
         text = text.trim();
         if (text || images.length > 0) extractedLines.push({ text, images });
       }
 
       const rawBlocks = [];
       let curBlock = [];
+      let foundQuestionMarker = false;
       for (const ln of extractedLines) {
-        const t = ln.text;
-        if (t.startsWith('TEMPLATE RESMI IMPOR SOAL') || t.startsWith('Petunjuk Penggunaan:') || t.startsWith('---')) continue;
-        if (/^[123]\.\s*(Pisahkan|Sisipkan|Jangan|Anda dapat)/i.test(t)) continue;
+        const t = String(ln.text || '').trim();
         if (/^\[SOAL\]$/i.test(t)) {
-          if (curBlock.length > 0) { rawBlocks.push(curBlock); curBlock = []; }
+          if (foundQuestionMarker && curBlock.length > 0) rawBlocks.push(curBlock);
+          foundQuestionMarker = true;
+          curBlock = [];
           continue;
         }
+        // Semua teks panduan sebelum [SOAL] pertama diabaikan, sehingga halaman instruksi aman.
+        if (!foundQuestionMarker) continue;
         curBlock.push(ln);
       }
       if (curBlock.length > 0) rawBlocks.push(curBlock);
+      if (!foundQuestionMarker || rawBlocks.length === 0) {
+        return { success: false, message: 'Penanda [SOAL] tidak ditemukan. Gunakan template resmi CBT Pro dan pastikan setiap soal diawali [SOAL] pada paragraf tersendiri.' };
+      }
 
       const questions = rawBlocks.map((blk, i) => {
-        const item = { Number: i + 1, QuestionType: 'PG', Weight: 1, Difficulty: 'Sedang', QuestionText: '', QuestionImageURL: '', Options: [], AnswerKeyRaw: '', Discussion: '', ScoringMode: 'PARTIAL', isValid: true, errors: [] };
+        const item = { Number: i + 1, QuestionType: 'PG', Weight: 1, Difficulty: 'Sedang', Stimulus: '', QuestionText: '', QuestionImageURL: '', Options: [], AnswerKeyRaw: '', Discussion: '', ScoringMode: 'PARTIAL', isValid: true, errors: [] };
         let active = 'QUESTION', curOpt = null;
         for (const ln of blk) {
           const txt = ln.text || '', imgs = ln.images || [];
@@ -2424,56 +2527,49 @@
             else { item.QuestionType = rt; item.errors.push(`Jenis soal "${rt}" tidak dikenali.`); }
             continue;
           }
-          if ((m = txt.match(/^BOBOT\s*:\s*(.+)/i))) { item.Weight = parseFloat(m[1]) || 1; continue; }
+          if ((m = txt.match(/^BOBOT\s*:\s*(.+)/i))) { const parsedWeight = Number(String(m[1]).trim().replace(',', '.')); item.Weight = Number.isFinite(parsedWeight) ? parsedWeight : NaN; continue; }
           if ((m = txt.match(/^KESULITAN\s*:\s*(.+)/i))) { item.Difficulty = m[1].trim() || 'Sedang'; continue; }
           if ((m = txt.match(/^KUNCI\s*:\s*(.+)/i))) { item.AnswerKeyRaw = m[1].trim(); active = 'KEY'; continue; }
           if ((m = txt.match(/^PEMBAHASAN\s*:\s*(.*)/i))) { item.Discussion = m[1].trim(); active = 'DISCUSSION'; continue; }
+          if (/^STIMULUS\s*:/i.test(txt)) {
+            item.Stimulus = appendImportedImages(txt.replace(/^STIMULUS\s*:\s*/i, '').trim(), imgs);
+            active = 'STIMULUS'; curOpt = null; continue;
+          }
           if (/^(SOAL|PERTANYAAN|PETUNJUK)\s*:/i.test(txt)) {
-            item.QuestionText = txt.replace(/^(SOAL|PERTANYAAN|PETUNJUK)\s*:\s*/i, '').trim();
-            if (imgs[0] && !item.QuestionImageURL) item.QuestionImageURL = imgs[0];
+            item.QuestionText = appendImportedImages(txt.replace(/^(SOAL|PERTANYAAN|PETUNJUK)\s*:\s*/i, '').trim(), imgs);
             active = 'QUESTION'; curOpt = null; continue;
           }
           if ((m = txt.match(/^PASANGAN[_\s]*(\d+)\s*:\s*(.+)/i))) {
             const p = m[2].split(/\s*=>\s*|\s*\|\s*/);
-            curOpt = { OptionLabel: m[1], OptionText: (p[0]||'').trim(), OptionImageURL: imgs[0]||'', PairText: (p[1]||'').trim(), IsCorrect: true };
+            curOpt = { OptionLabel: m[1], OptionText: appendImportedImages((p[0]||'').trim(), imgs), OptionImageURL: '', PairText: (p[1]||'').trim(), IsCorrect: true };
             item.Options.push(curOpt); active = 'OPTION'; continue;
           }
           if ((m = txt.match(/^PERNYATAAN[_\s]*(\d+)\s*:\s*(.+)/i))) {
             const p = m[2].split(/\s*=>\s*|\s*\|\s*/);
-            const nk = ['SALAH','S','FALSE'].includes((p[1]||'BENAR').trim().toUpperCase()) ? 'SALAH' : 'BENAR';
-            curOpt = { OptionLabel: m[1], OptionText: (p[0]||'').trim(), OptionImageURL: imgs[0]||'', PairText: nk, IsCorrect: nk === 'BENAR' };
+            const rawKey = (p[1] || '').trim().toUpperCase();
+            const nk = ['SALAH','S','FALSE'].includes(rawKey) ? 'SALAH'
+              : ['BENAR','B','TRUE'].includes(rawKey) ? 'BENAR' : rawKey;
+            curOpt = { OptionLabel: m[1], OptionText: appendImportedImages((p[0]||'').trim(), imgs), OptionImageURL: '', PairText: nk, IsCorrect: nk === 'BENAR' };
             item.Options.push(curOpt); active = 'OPTION'; continue;
           }
-          if ((m = txt.match(/^([A-F])[\.\)]\s*(.*)/i))) {
-            curOpt = { OptionLabel: m[1].toUpperCase(), OptionText: m[2].trim(), OptionImageURL: imgs[0]||'', PairText: '', IsCorrect: false };
+          if ((m = txt.match(/^([A-Z])[\.\)]\s*(.*)/i))) {
+            curOpt = { OptionLabel: m[1].toUpperCase(), OptionText: appendImportedImages(m[2].trim(), imgs), OptionImageURL: '', PairText: '', IsCorrect: false };
             item.Options.push(curOpt); active = 'OPTION'; continue;
           }
           if (active === 'OPTION' && curOpt) {
             if (txt) curOpt.OptionText += ' ' + txt;
-            if (imgs[0] && !curOpt.OptionImageURL) curOpt.OptionImageURL = imgs[0];
+            curOpt.OptionText = appendImportedImages(curOpt.OptionText, imgs);
           } else if (active === 'DISCUSSION') {
             if (txt) item.Discussion += ' ' + txt;
+          } else if (active === 'STIMULUS') {
+            if (txt) item.Stimulus += (item.Stimulus ? '\n' : '') + txt;
+            item.Stimulus = appendImportedImages(item.Stimulus, imgs);
           } else {
             if (txt) item.QuestionText += (item.QuestionText ? '\n' : '') + txt;
-            if (imgs[0] && !item.QuestionImageURL) item.QuestionImageURL = imgs[0];
+            item.QuestionText = appendImportedImages(item.QuestionText, imgs);
           }
         }
-        if (item.QuestionType === 'PG') {
-          const k = item.AnswerKeyRaw.trim().toUpperCase();
-          item.Options.forEach(o => { o.IsCorrect = (o.OptionLabel === k); });
-          if (!item.QuestionText && !item.QuestionImageURL) item.errors.push('Teks soal kosong.');
-          if (item.Options.length < 4) item.errors.push('PG minimal 4 opsi.');
-          if (!k || !item.Options.some(o => o.IsCorrect)) item.errors.push('Kunci PG belum valid.');
-        } else if (item.QuestionType === 'PGK') {
-          const ks = item.AnswerKeyRaw.toUpperCase().split(/[\s,;]+/).filter(Boolean);
-          item.Options.forEach(o => { o.IsCorrect = ks.includes(o.OptionLabel); });
-          if (!item.Options.some(o => o.IsCorrect)) item.errors.push('Kunci PGK belum ditentukan.');
-        } else if (item.QuestionType === 'ESSAY') {
-          item.Options = []; item.AnswerKeyRaw = 'KOREKSI_MANUAL';
-          if (!item.QuestionText && !item.QuestionImageURL) item.errors.push('Teks soal Essay kosong.');
-        }
-        item.isValid = item.errors.length === 0;
-        return item;
+        return validateImportedQuestion(item);
       });
       return { success: true, totalRead: questions.length, validCount: questions.filter(q => q.isValid).length, invalidCount: questions.filter(q => !q.isValid).length, questions };
     }
@@ -2619,11 +2715,13 @@
 
     async function handleLogout() {
       _cheatListenerActive = false;
+      if (_monitoringRefreshTimer) { clearInterval(_monitoringRefreshTimer); _monitoringRefreshTimer = null; }
       if (STATE.examRunner.timerInterval) {
         clearInterval(STATE.examRunner.timerInterval);
       }
       if (STATE.token) {
-        await callBackend('logoutUser', [STATE.token], 'Keluar dari sesi...');
+        try { await callBackend('logoutUser', [STATE.token], 'Keluar dari sesi...'); }
+        catch (error) { console.warn('Logout server gagal; sesi lokal tetap diakhiri:', error); }
       }
       localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
       STATE.token = '';
@@ -2663,7 +2761,14 @@
     }
 
     /* ================= NAVIGASI SIDEBAR GURU ================= */
+    let _monitoringRefreshTimer = null;
+    let _monitoringRequestInFlight = false;
+
     function switchTeacherTab(tabId) {
+      if (_monitoringRefreshTimer) {
+        clearInterval(_monitoringRefreshTimer);
+        _monitoringRefreshTimer = null;
+      }
       document.querySelectorAll('.teacher-tab').forEach(sec => sec.classList.add('hidden'));
       const target = document.getElementById(tabId);
       if (target) target.classList.remove('hidden');
@@ -2678,6 +2783,12 @@
         loadFilteredQuestions();
       } else if (tabId === 'tabMonitoring') {
         loadMonitoringData();
+        // Polling ringan setiap 15 detik; ini refresh berkala, bukan Supabase Realtime push.
+        _monitoringRefreshTimer = setInterval(() => {
+          if (!document.hidden && !document.getElementById('tabMonitoring')?.classList.contains('hidden')) {
+            loadMonitoringData(true);
+          }
+        }, 15000);
       }
     }
 
@@ -4270,6 +4381,14 @@
     }
 
     async function uploadQuestionEditorImages() {
+      const editors = Array.from(window._questionRichEditors.values());
+      for (const editor of editors) {
+        if (editor && !editor.removed && typeof editor.uploadImages === 'function') {
+          await editor.uploadImages();
+          const host = document.getElementById(editor.id);
+          if (host) host.dataset.initialContent = editor.getContent({ format: 'html' }) || '';
+        }
+      }
       const pending = Array.from(window._questionEditorPendingUploads || []);
       if (pending.length) await Promise.all(pending);
     }
@@ -4278,6 +4397,11 @@
       syncEditorDOMToOptionsState();
       const qType = document.getElementById('mdlQType').value;
       const nextIdx = window._editorCurrentOptions.length;
+      const maxOptions = (qType === 'PG' || qType === 'PGK') ? 26 : 100;
+      if (nextIdx >= maxOptions) {
+        showToast(`Jenis soal ${qType} maksimal ${maxOptions} opsi/pernyataan.`, 'warning');
+        return;
+      }
       const nextLabel = (qType === 'PG' || qType === 'PGK') ? String.fromCharCode(65 + nextIdx) : String(nextIdx + 1);
       window._editorCurrentOptions.push({
         OptionLabel: nextLabel,
@@ -4291,8 +4415,10 @@
 
     function removeEditorOptionRow(idx) {
       syncEditorDOMToOptionsState();
-      if (window._editorCurrentOptions.length <= 2) {
-        showToast('Minimal harus terdapat 2 baris opsi/pernyataan.', 'warning');
+      const qType = document.getElementById('mdlQType').value;
+      const minimum = qType === 'PG' ? 4 : 2;
+      if (window._editorCurrentOptions.length <= minimum) {
+        showToast(qType === 'PG' ? 'Soal PG minimal harus memiliki 4 opsi.' : 'Minimal harus terdapat 2 baris opsi/pernyataan.', 'warning');
         return;
       }
       window._editorCurrentOptions.splice(idx, 1);
@@ -4380,24 +4506,46 @@
           }
         }
 
+        const rawWeight = Number(document.getElementById('mdlQWeight').value);
         const payload = {
           QuestionID: questionId,
           BankID: document.getElementById('mdlQBank').value,
           QuestionType: qType,
           Difficulty: document.getElementById('mdlQDifficulty').value,
-          Weight: parseFloat(document.getElementById('mdlQWeight').value) || 1,
+          Weight: Number.isFinite(rawWeight) ? rawWeight : 1,
           ScoringMode: document.getElementById('mdlQScoringMode').value,
           Stimulus: getQuestionEditorContent('mdlQStimulus').trim(),
           QuestionText: getQuestionEditorContent('mdlQText').trim(),
-          QuestionImageURL: window._editorCurrentQuestionImageURL || '', // kompatibilitas gambar soal lama
+          QuestionImageURL: window._editorCurrentQuestionImageURL || '',
           Discussion: document.getElementById('mdlQDiscussion').value.trim(),
           Options: finalOptions
         };
 
-        if (!payload.QuestionText && !payload.Stimulus && !payload.QuestionImageURL) {
-          showToast('Pertanyaan wajib diisi. Stimulus saja belum cukup.', 'warning');
-          if (saveButton) saveButton.disabled = false;
-          return;
+        if (!richTextHasMeaningfulContent(payload.QuestionText) && !payload.QuestionImageURL) {
+          throw new Error('Teks pertanyaan wajib diisi. Stimulus saja belum cukup.');
+        }
+        if (!Number.isFinite(payload.Weight) || payload.Weight < 0.5 || payload.Weight > 1000) {
+          throw new Error('Bobot soal harus antara 0,5 sampai 1.000.');
+        }
+        if (!['PG','PGK','MENJODOHKAN','BENAR_SALAH','ESSAY'].includes(qType)) throw new Error('Jenis soal tidak dikenali.');
+        if (qType !== 'ESSAY') {
+          const minimumOptions = qType === 'PG' ? 4 : 2;
+          if (finalOptions.length < minimumOptions) throw new Error(qType === 'PG' ? 'Soal PG minimal harus memiliki 4 opsi.' : 'Minimal harus terdapat 2 opsi/pernyataan.');
+          if (finalOptions.some(o => !richTextHasMeaningfulContent(o.OptionText) && !o.OptionImageURL)) {
+            throw new Error('Setiap opsi/pernyataan harus memiliki teks atau gambar.');
+          }
+          if (qType === 'PG' && finalOptions.filter(o => o.IsCorrect).length !== 1) {
+            throw new Error('Soal PG harus memiliki tepat satu kunci jawaban.');
+          }
+          if (qType === 'PGK' && !finalOptions.some(o => o.IsCorrect)) {
+            throw new Error('Pilih minimal satu jawaban benar untuk soal PGK.');
+          }
+          if (qType === 'MENJODOHKAN' && finalOptions.some(o => !String(o.PairText || '').trim())) {
+            throw new Error('Setiap pernyataan menjodohkan harus memiliki pasangan jawaban.');
+          }
+          if (qType === 'BENAR_SALAH' && finalOptions.some(o => !['BENAR','SALAH'].includes(String(o.PairText || '').toUpperCase()))) {
+            throw new Error('Kunci setiap pernyataan Benar/Salah harus BENAR atau SALAH.');
+          }
         }
 
         const res = await callBackend('saveQuestionItem', [STATE.token, payload], 'Menyimpan butir soal...');
@@ -4479,31 +4627,27 @@
     async function handleParseWordDocument() {
       const bankId = document.getElementById('wordImportBankSelect').value;
       const fileInput = document.getElementById('wordFileInput');
-      if (!bankId) {
-        showToast('Pilih Bank Soal tujuan terlebih dahulu.', 'warning');
-        return;
-      }
-      if (!fileInput.files || !fileInput.files[0]) {
-        showToast('Pilih file dokumen Microsoft Word (.docx) terlebih dahulu.', 'warning');
-        return;
-      }
-
-      const fileData = await readFileAsBase64(fileInput.files[0]);
-      const res = await callBackend(
-        'parseWordDocumentForPreview',
-        [STATE.token, { fileName: fileData.fileName, base64Data: fileData.base64 }],
-        'Mengekstrak teks & gambar dari dokumen Word ke Supabase Storage...'
-      );
-
-      if (!res.success) {
-        showToast(res.message, 'error');
-        return;
-      }
-
-      STATE.wordPreviewList = res.questions || [];
-      renderWordPreviewTable();
-      document.getElementById('wordPreviewCard').classList.remove('hidden');
-      showToast('Pembacaan selesai: ' + res.totalRead + ' soal ditemukan.', 'info');
+      const file = fileInput.files && fileInput.files[0];
+      if (!bankId) { showToast('Pilih Bank Soal tujuan terlebih dahulu.', 'warning'); return; }
+      if (!file) { showToast('Pilih file dokumen Microsoft Word (.docx) terlebih dahulu.', 'warning'); return; }
+      if (!/\.docx$/i.test(file.name)) { showToast('Format yang didukung hanya .docx. File .doc atau .docm tidak didukung.', 'error'); fileInput.value = ''; return; }
+      if (file.size > 15 * 1024 * 1024) { showToast('Ukuran file Word maksimal 15 MB.', 'error'); fileInput.value = ''; return; }
+      try {
+        const fileData = await readFileAsBase64(file);
+        const res = await callBackend(
+          'parseWordDocumentForPreview',
+          [STATE.token, { fileName: fileData.fileName, base64Data: fileData.base64 }],
+          'Mengekstrak teks, rumus, dan gambar dari dokumen Word...'
+        );
+        if (!res || !res.success) throw new Error((res && res.message) || 'Dokumen Word tidak dapat dibaca.');
+        STATE.wordPreviewList = res.questions || [];
+        renderWordPreviewTable();
+        document.getElementById('wordPreviewCard').classList.remove('hidden');
+        showToast(`Pembacaan selesai: ${res.totalRead} soal ditemukan; ${res.validCount || 0} valid dan ${res.invalidCount || 0} perlu perbaikan.`, 'info');
+      } catch (error) {
+        console.error('Import DOCX failed:', error);
+        showToast('Gagal membaca dokumen Word: ' + (error.message || error), 'error');
+      } finally { fileInput.value = ''; }
     }
 
     function renderWordPreviewTable() {
@@ -4557,6 +4701,7 @@
               <div style="font-size:11.5px; margin-top:4px;">Bobot: ${q.Weight} | ${escapeHtml(q.Difficulty)}</div>
             </td>
             <td style="max-width:300px;">
+              ${q.Stimulus ? `<div style="padding:5px 7px;background:#eff6ff;border-left:3px solid #2563eb;margin-bottom:6px;">${formatRichText(q.Stimulus)}</div>` : ''}
               <div>${formatRichText(q.QuestionText)}</div>
               ${qImgHtml}
             </td>
@@ -4612,6 +4757,10 @@
           </div>
         </div>
         <div class="form-group">
+          <label>Stimulus (opsional)</label>
+          <textarea id="fixWStimulus" class="form-control" rows="3">${escapeHtml(q.Stimulus || '')}</textarea>
+        </div>
+        <div class="form-group">
           <label>Teks Soal</label>
           <textarea id="fixWText" class="form-control" rows="3">${escapeHtml(q.QuestionText || '')}</textarea>
         </div>
@@ -4631,6 +4780,7 @@
       const q = STATE.wordPreviewList[idx];
       q.QuestionType = document.getElementById('fixWType').value;
       q.AnswerKeyRaw = document.getElementById('fixWKey').value.trim().toUpperCase();
+      q.Stimulus = document.getElementById('fixWStimulus').value.trim();
       q.QuestionText = document.getElementById('fixWText').value.trim();
 
       const rawLines = document.getElementById('fixWOpts').value.split('\n').map(s => s.trim()).filter(Boolean);
@@ -4652,7 +4802,7 @@
             IsCorrect: q.QuestionType === 'BENAR_SALAH' ? (right.toUpperCase() === 'BENAR') : true
           });
         } else {
-          const m = line.match(/^([A-F])[\.\)]\s*(.*)/i);
+          const m = line.match(/^([A-Z])[\.\)]\s*(.*)/i);
           const lbl = m ? m[1].toUpperCase() : String.fromCharCode(65 + i);
           const txt = m ? m[2].trim() : line;
           const keys = q.AnswerKeyRaw.split(/[\s,;]+/).filter(Boolean);
@@ -4668,12 +4818,7 @@
 
       q.Options = q.QuestionType === 'ESSAY' ? [] : newOpts;
       if (q.QuestionType === 'ESSAY') q.AnswerKeyRaw = 'KOREKSI_MANUAL';
-      q.errors = [];
-      if (!q.QuestionText && !q.QuestionImageURL) q.errors.push('Teks soal kosong.');
-      if ((q.QuestionType === 'PG' || q.QuestionType === 'PGK') && !q.Options.some(o => o.IsCorrect)) {
-        q.errors.push('Kunci jawaban belum cocok dengan opsi.');
-      }
-      q.isValid = (q.errors.length === 0);
+      validateImportedQuestion(q);
 
       closeUniversalModal();
       renderWordPreviewTable();
@@ -4686,6 +4831,10 @@
         return;
       }
       const validQuestions = STATE.wordPreviewList.filter(q => q.isValid);
+      if (validQuestions.length > 500) {
+        showToast('Impor dibatasi maksimal 500 soal per proses. Pecah dokumen menjadi beberapa file.', 'warning');
+        return;
+      }
       if (validQuestions.length === 0) {
         showToast('Tidak ada soal valid untuk diimpor. Perbaiki soal yang berwarna merah terlebih dahulu.', 'error');
         return;
@@ -4698,13 +4847,13 @@
       }
 
       const res = await callBackend('commitWordImportQuestions', [STATE.token, bankId, validQuestions], 'Menyimpan ' + validQuestions.length + ' soal ke Bank Soal...');
-      if (res.success) {
-        showToast(res.message, 'success');
+      if (res && res.success && Number(res.savedCount) === validQuestions.length) {
+        showToast(res.message || `Berhasil mengimpor ${res.savedCount} soal.`, 'success');
         clearWordPreview();
-        refreshTeacherData();
+        await refreshTeacherData();
         openQuestionsOfBank(bankId);
       } else {
-        showToast(res.message, 'error');
+        showToast((res && res.message) || 'Impor gagal. Preview tetap disimpan agar dapat diperbaiki dan dicoba kembali.', 'error');
       }
     }
 
@@ -4795,7 +4944,8 @@
         return;
       }
 
-      const todayStr = new Date().toISOString().substring(0, 10);
+      const now = new Date();
+      const todayStr = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
       const ex = STATE.master.exams.find(x => x.ExamID === examId) || {
         ExamTitle: '',
         SubjectID: STATE.master.subjects[0] ? STATE.master.subjects[0].SubjectID : '',
@@ -5074,6 +5224,14 @@
       document.getElementById('repMaxMinGrade').textContent = `${st.highestGrade} / ${st.lowestGrade}`;
       document.getElementById('repPassRate').textContent = `${st.passPercentage}%`;
       document.getElementById('repPassDetailText').textContent = `Tuntas: ${st.passedCount} | Belum: ${st.failedCount}`;
+      const reportNote = document.getElementById('reportProvisionalNote');
+      const pendingEssayParticipants = Number(st.pendingEssayParticipants || 0);
+      if (reportNote) {
+        reportNote.classList.toggle('hidden', pendingEssayParticipants <= 0);
+        reportNote.textContent = pendingEssayParticipants > 0
+          ? `PERHATIAN: Nilai pada laporan ini masih bersifat sementara untuk ${pendingEssayParticipants} peserta karena masih ada jawaban esai yang menunggu koreksi. Nilai akhir, peringkat, persentase ketuntasan, dan analisis kelompok atas-bawah dapat berubah setelah seluruh esai dinilai.`
+          : '';
+      }
 
       const tbody = document.getElementById('resultsReportTableBody');
       tbody.innerHTML = (data.participantResults || []).map((r, idx) => `
@@ -5086,9 +5244,13 @@
           <td style="color:var(--danger); font-weight:700;">${r.WrongCount}</td>
           <td>${r.UnansweredCount}</td>
           <td>${r.TotalScoreObtained} / ${r.TotalMaxScore}</td>
-          <td><span class="badge badge-blue" style="font-size:13.5px;">${r.FinalGrade}</span></td>
           <td>
-            <span class="badge ${r.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-red'}">${escapeHtml(r.IsPassed)}</span>
+            <span class="badge badge-blue" style="font-size:13.5px;">${r.FinalGrade}</span>
+            ${Number(r.PendingEssayCount || 0) > 0 ? '<div><span class="badge badge-yellow" style="margin-top:4px;">Sementara</span></div>' : ''}
+          </td>
+          <td>
+            <span class="badge ${Number(r.PendingEssayCount || 0) > 0 ? 'badge-yellow' : (r.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-red')}">${Number(r.PendingEssayCount || 0) > 0 ? 'MENUNGGU KOREKSI' : escapeHtml(r.IsPassed)}</span>
+            ${Number(r.PendingEssayCount || 0) > 0 ? `<div style="font-size:10px;color:#92400e;margin-top:3px;">${Number(r.PendingEssayCount)} esai belum dikoreksi</div>` : ''}
           </td>
           <td class="no-print">
             <button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal('${r.ParticipantID}')">
@@ -5132,7 +5294,11 @@
       const medCnt = items.filter(i => i.DifficultyCategory === 'Sedang').length;
       const hardCnt = items.filter(i => i.DifficultyCategory === 'Sukar').length;
 
+      const provisionalAnalysisNote = st.analysisIsProvisional
+        ? `<div style="grid-column:1 / -1;padding:12px 14px;border:1px solid #f59e0b;border-radius:9px;background:#fffbeb;color:#92400e;font-size:13px;line-height:1.55;"><strong>Analisis sementara.</strong> ${Number(st.pendingEssayParticipants || 0)} peserta masih memiliki jawaban esai yang belum dikoreksi. Karena kelompok atas-bawah dihitung dari nilai akhir peserta, hasil daya pembeda, rekomendasi butir, distribusi nilai, dan persentase ketuntasan dapat berubah setelah semua esai dinilai. Jalankan kembali analisis setelah koreksi selesai.</div>`
+        : '';
       document.getElementById('analysisChartArea').innerHTML = `
+        ${provisionalAnalysisNote}
         <div style="background:#f8fafc; padding:16px; border-radius:10px; border:1px solid var(--border);">
           <h4 style="margin-bottom:12px; font-size:14px;">Distribusi Nilai Peserta</h4>
           ${distBarsHtml}
@@ -5215,8 +5381,8 @@
           <td>${escapeHtml(s.SubjectName)}</td>
           <td>${escapeHtml(s.ExamDate)}</td>
           <td>${s.ParticipantCount} Siswa</td>
-          <td><strong>${s.AverageGrade}</strong></td>
-          <td><span class="badge badge-green">${s.PassPercentage}%</span></td>
+          <td><strong>${s.AverageGrade}</strong>${s.AnalysisIsProvisional ? '<div style="font-size:10px;color:#92400e;">Sementara</div>' : ''}</td>
+          <td><span class="badge ${s.AnalysisIsProvisional ? 'badge-yellow' : 'badge-green'}">${s.AnalysisIsProvisional ? 'Menunggu Esai' : `${s.PassPercentage}%`}</span>${s.AnalysisIsProvisional ? `<div style="font-size:10px;color:#92400e;">${s.PendingEssayParticipants} peserta</div>` : ''}</td>
           <td>
             <button class="btn btn-primary btn-sm" onclick="shortcutToExamAnalysis('${s.ExamID}')">
               <i class="fa-solid fa-magnifying-glass-chart"></i> Buka Detail Butir
@@ -5241,8 +5407,9 @@
         Tidak_Dijawab: r.UnansweredCount,
         Skor_Perolehan: r.TotalScoreObtained,
         Skor_Maksimal: r.TotalMaxScore,
-        Nilai_Akhir: r.FinalGrade,
-        Status_Ketuntasan: r.IsPassed,
+        Nilai_Akhir: Number(r.PendingEssayCount || 0) > 0 ? 'MENUNGGU KOREKSI' : r.FinalGrade,
+        Status_Ketuntasan: Number(r.PendingEssayCount || 0) > 0 ? 'MENUNGGU KOREKSI' : r.IsPassed,
+        Esai_Belum_Dikoreksi: Number(r.PendingEssayCount || 0),
         Waktu_Selesai: r.SubmitTime
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
@@ -5268,7 +5435,8 @@
         Kategori_Daya_Pembeda: item.DiscCategory,
         Pengecoh_Tidak_Berfungsi: item.InactiveDistractors,
         Rekomendasi: item.Recommendation,
-        Catatan_Analisis: item.AnalysisNote
+        Catatan_Analisis: item.AnalysisNote,
+        Status_Analisis: STATE.currentAnalysisData.summaryStats?.analysisIsProvisional ? 'SEMENTARA - MENUNGGU KOREKSI ESAI' : 'FINAL'
       }));
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
@@ -5288,14 +5456,15 @@
         const stuAnsStr = typeof d.StudentAnswer === 'object' ? JSON.stringify(d.StudentAnswer) : String(d.StudentAnswer || '-');
         const keyStr = typeof d.AnswerKey === 'object' ? JSON.stringify(d.AnswerKey) : String(d.AnswerKey || '-');
         const isEssay = d.QuestionType === 'ESSAY';
+        const essayPending = isEssay && d.IsCorrectRaw === 'MANUAL';
         return `
           <tr>
             <td><strong>#${d.Number}</strong></td>
             <td><span class="badge ${isEssay ? 'badge-yellow' : 'badge-blue'}">${escapeHtml(d.QuestionType)}</span></td>
             <td>${formatRichText(d.QuestionText)}</td>
             <td style="${isEssay ? 'white-space:pre-wrap; min-width:220px; background:#fefce8;' : ''}"><strong>${escapeHtml(stuAnsStr)}</strong></td>
-            <td>${isEssay ? '<span class="badge badge-yellow">Koreksi Manual</span>' : `<span class="badge badge-green">${escapeHtml(keyStr)}</span>`}</td>
-            <td>${isEssay ? '<span class="badge badge-gray">Manual</span>' : `<strong>${d.ScoreObtained} / ${d.MaxScore}</strong>`}</td>
+            <td>${isEssay ? (essayPending ? '<span class="badge badge-yellow">Menunggu Koreksi</span>' : '<span class="badge badge-green">Sudah Dikoreksi</span>') : `<span class="badge badge-green">${escapeHtml(keyStr)}</span>`}</td>
+            <td><strong>${d.ScoreObtained} / ${d.MaxScore}</strong></td>
             <td style="font-size:12px;">${escapeHtml(d.Discussion)}</td>
           </tr>
         `;
@@ -5306,6 +5475,7 @@
           <div><strong>Nama Peserta:</strong> ${escapeHtml(s.StudentName)} (${escapeHtml(s.NIS)}) - ${escapeHtml(s.ClassName)}</div>
           <div><strong>Nilai Akhir:</strong> <span class="badge badge-blue" style="font-size:14px;">${s.FinalGrade} (${escapeHtml(s.IsPassed)})</span></div>
         </div>
+        ${Number(s.PendingEssayCount || 0) > 0 ? `<div style="margin-bottom:12px;padding:10px 12px;border:1px solid #f59e0b;border-radius:8px;background:#fffbeb;color:#92400e;font-size:12px;">Nilai peserta masih sementara. ${Number(s.PendingEssayCount)} jawaban esai belum dikoreksi.</div>` : ''}
         <div class="table-responsive">
           <table class="data-table">
             <thead>
@@ -5452,44 +5622,40 @@
     }
 
     async function launchExamSession(examId, examToken) {
-      const res = await callBackend('startOrResumeExam', [STATE.token, examId, examToken], 'Menyiapkan lembar soal ujian terenkripsi...');
-      if (!res.success) {
-        if (res.autoSubmitted) {
-          showToast(res.message, 'warning');
-          loadStudentDashboard();
+      try {
+        const res = await callBackend('startOrResumeExam', [STATE.token, examId, examToken], 'Menyiapkan lembar soal ujian...');
+        if (!res || !res.success) {
+          if (res && res.autoSubmitted) { showToast(res.message, 'warning'); await loadStudentDashboard(); return; }
+          showToast((res && res.message) || 'Gagal memulai ujian.', 'error');
           return;
         }
-        showToast(res.message, 'error');
-        return;
+        STATE.examRunner.isPreview = false;
+        STATE.examRunner.participantId = res.participantId;
+        STATE.examRunner.exam = res.exam;
+        const finBtn = document.getElementById('btnRunnerFinishExam');
+        if (finBtn) { finBtn.className = 'btn btn-success btn-block'; finBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Selesai & Kumpulkan Ujian'; }
+        STATE.examRunner.questions = res.questions || [];
+        STATE.examRunner.answers = res.savedAnswers || {};
+        STATE.examRunner.currentIndex = 0;
+        STATE.examRunner.remainingSeconds = res.remainingSeconds;
+        window._answerSaveQueues.clear();
+        for (const timer of window._essaySaveTimers.values()) clearTimeout(timer);
+        window._essaySaveTimers.clear();
+        window._examSubmitInFlight = null;
+        document.getElementById('studentDashboardView').classList.add('hidden');
+        document.getElementById('examRunnerView').classList.remove('hidden');
+        document.getElementById('runnerExamTitle').textContent = `${res.exam.ExamTitle} (${res.exam.SubjectName})`;
+        document.getElementById('runnerStudentIdentity').textContent = `Peserta: ${res.student.FullName} (${res.student.NIS} - ${res.student.ClassName})`;
+        _cheatCount = 0; _cheatListenerActive = true;
+        const cheatBadge = document.getElementById('cheatWarningBadge');
+        if (cheatBadge) cheatBadge.classList.add('hidden');
+        startExamCountdownTimer();
+        renderCurrentExamQuestion();
+        renderExamNavGrid();
+      } catch (error) {
+        console.error('launchExamSession failed:', error);
+        showToast('Tidak dapat memulai ujian: ' + (error.message || error), 'error');
       }
-
-      STATE.examRunner.isPreview = false;
-      STATE.examRunner.participantId = res.participantId;
-      STATE.examRunner.exam = res.exam;
-      const finBtn = document.getElementById('btnRunnerFinishExam');
-      if (finBtn) {
-        finBtn.className = 'btn btn-success btn-block';
-        finBtn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> Selesai & Kumpulkan Ujian';
-      }
-      STATE.examRunner.questions = res.questions || [];
-      STATE.examRunner.answers = res.savedAnswers || {};
-      STATE.examRunner.currentIndex = 0;
-      STATE.examRunner.remainingSeconds = res.remainingSeconds;
-
-      document.getElementById('studentDashboardView').classList.add('hidden');
-      document.getElementById('examRunnerView').classList.remove('hidden');
-
-      document.getElementById('runnerExamTitle').textContent = `${res.exam.ExamTitle} (${res.exam.SubjectName})`;
-      document.getElementById('runnerStudentIdentity').textContent = `Peserta: ${res.student.FullName} (${res.student.NIS} - ${res.student.ClassName})`;
-
-      _cheatCount = 0;
-      _cheatListenerActive = true;
-      const cheatBadge = document.getElementById('cheatWarningBadge');
-      if (cheatBadge) cheatBadge.classList.add('hidden');
-
-      startExamCountdownTimer();
-      renderCurrentExamQuestion();
-      renderExamNavGrid();
     }
 
     function startExamCountdownTimer() {
@@ -5785,34 +5951,70 @@
       triggerAutoSaveAnswer(q.QuestionID);
     }
 
+    window._answerSaveQueues = window._answerSaveQueues || new Map();
+    window._essaySaveTimers = window._essaySaveTimers || new Map();
+
     async function triggerAutoSaveAnswer(questionId) {
       const indicator = document.getElementById('autoSaveIndicator');
       if (STATE.examRunner.isPreview) {
-        indicator.innerHTML = '<i class="fa-solid fa-eye"></i> Mode Preview Guru (Simulasi Lokal)';
-        return;
+        if (indicator) indicator.innerHTML = '<i class="fa-solid fa-eye"></i> Mode Preview Guru (Simulasi Lokal)';
+        return true;
       }
-      indicator.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan jawaban...';
-      const entry = STATE.examRunner.answers[questionId] || { answer: null, isDoubt: false };
-
-      try {
-        const res = await callBackend('saveStudentAnswer', [STATE.token, {
-          participantId: STATE.examRunner.participantId,
-          questionId: questionId,
-          answer: entry.answer,
-          isDoubt: entry.isDoubt
-        }], null);
-
-        if (res && res.success) {
-          if (typeof res.remainingSeconds === 'number') {
-            STATE.examRunner.remainingSeconds = res.remainingSeconds;
-          }
-          indicator.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Jawaban Tersimpan Otomatis';
-        } else if (res && res.code === 'TIME_EXPIRED') {
-          handleAutoTimeoutSubmit();
+      const previous = window._answerSaveQueues.get(questionId) || Promise.resolve();
+      const task = previous.catch(() => {}).then(async () => {
+        const entry = STATE.examRunner.answers[questionId] || { answer: null, isDoubt: false };
+        if (indicator) indicator.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan jawaban...';
+        let lastError = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const res = await callBackend('saveStudentAnswer', [STATE.token, {
+              participantId: STATE.examRunner.participantId,
+              questionId,
+              answer: entry.answer,
+              isDoubt: Boolean(entry.isDoubt)
+            }], null);
+            if (res && res.success) {
+              if (typeof res.remainingSeconds === 'number') STATE.examRunner.remainingSeconds = res.remainingSeconds;
+              if (indicator) indicator.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Jawaban Tersimpan Otomatis';
+              return true;
+            }
+            if (res && res.code === 'TIME_EXPIRED') {
+              // Jangan await submit dari dalam antrean save yang sedang berjalan.
+              // Submit akan flush antrean yang sama sehingga await di sini dapat deadlock.
+              if (!window._examSubmitInFlight && !window._examAutoSubmitScheduled) {
+                window._examAutoSubmitScheduled = true;
+                setTimeout(() => {
+                  window._examAutoSubmitScheduled = false;
+                  handleAutoTimeoutSubmit().catch(error => console.error('Auto-submit timeout gagal:', error));
+                }, 0);
+              }
+              return false;
+            }
+            if (res && res.code === 'EXAM_CLOSED') return false;
+            lastError = new Error((res && res.message) || 'Server menolak penyimpanan jawaban.');
+          } catch (error) { lastError = error; }
+          if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 350 * (attempt + 1)));
         }
-      } catch (e) {
-        indicator.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Gagal menyimpan, mencoba ulang...';
+        if (indicator) indicator.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Gagal menyimpan. Periksa koneksi lalu coba kumpulkan kembali.';
+        console.warn('Auto-save failed for question', questionId, lastError);
+        return false;
+      });
+      window._answerSaveQueues.set(questionId, task);
+      try { return await task; }
+      finally { if (window._answerSaveQueues.get(questionId) === task) window._answerSaveQueues.delete(questionId); }
+    }
+
+    async function flushAllPendingAnswerSaves() {
+      for (const [questionId, timer] of Array.from(window._essaySaveTimers.entries())) {
+        clearTimeout(timer);
+        window._essaySaveTimers.delete(questionId);
       }
+      const questionIds = new Set([
+        ...Object.keys(STATE.examRunner.answers || {}),
+        ...Array.from(window._answerSaveQueues.keys())
+      ]);
+      const results = await Promise.allSettled(Array.from(questionIds, id => triggerAutoSaveAnswer(id)));
+      return results.every(result => result.status === 'fulfilled' && result.value === true);
     }
 
     function confirmFinishExam() {
@@ -5864,34 +6066,44 @@
     }
 
     async function executeSubmitStudentExam(isAutoTimeout) {
-      closeUniversalModal();
-      try {
-        const res = await callBackend(
-          'submitStudentExam',
-          [STATE.token, STATE.examRunner.participantId, isAutoTimeout],
-          'Mengumpulkan ujian & menghitung penilaian otomatis...'
-        );
-
-        if (res && res.success) {
-          _cheatListenerActive = false;
-          if (STATE.examRunner.timerInterval) {
-            clearInterval(STATE.examRunner.timerInterval);
+      if (window._examSubmitInFlight) return window._examSubmitInFlight;
+      window._examSubmitInFlight = (async () => {
+        closeUniversalModal();
+        try {
+          const flushed = await flushAllPendingAnswerSaves();
+          if (!flushed && !isAutoTimeout) {
+            showToast('Sebagian jawaban belum berhasil tersimpan. Periksa koneksi internet, lalu tekan kumpulkan kembali.', 'error');
+            return;
           }
-          document.getElementById('examRunnerView').classList.add('hidden');
-          document.getElementById('studentDashboardView').classList.remove('hidden');
+          const res = await callBackend(
+            'submitStudentExam',
+            [STATE.token, STATE.examRunner.participantId, Boolean(isAutoTimeout)],
+            'Mengumpulkan ujian & menghitung penilaian otomatis...'
+          );
 
-          if (res.showScore && res.result) {
-            showToast(`Ujian selesai! Nilai Akhir Anda: ${res.result.FinalGrade} (${res.result.IsPassed})`, 'success');
+          if (res && res.success) {
+            _cheatListenerActive = false;
+            if (STATE.examRunner.timerInterval) clearInterval(STATE.examRunner.timerInterval);
+            document.getElementById('examRunnerView').classList.add('hidden');
+            document.getElementById('studentDashboardView').classList.remove('hidden');
+            const pendingEssay = Number(res.pendingEssayCount || res.result?.PendingEssayCount || 0);
+            if (pendingEssay > 0) {
+              showToast(`Ujian berhasil dikumpulkan. Nilai sementara menunggu koreksi ${pendingEssay} soal esai oleh guru.`, 'success');
+            } else if (res.showScore && res.result) {
+              showToast(`Ujian selesai! Nilai Akhir Anda: ${res.result.FinalGrade} (${res.result.IsPassed})`, 'success');
+            } else {
+              showToast('Ujian berhasil dikumpulkan! Terima kasih telah mengikuti ujian.', 'success');
+            }
+            await loadStudentDashboard();
           } else {
-            showToast('Ujian berhasil dikumpulkan! Terima kasih telah mengikuti ujian.', 'success');
+            showToast((res && res.message) ? res.message : 'Gagal mengumpulkan ujian. Silakan coba lagi.', 'error');
           }
-          loadStudentDashboard();
-        } else {
-          showToast((res && res.message) ? res.message : 'Gagal mengumpulkan ujian. Silakan coba lagi.', 'error');
+        } catch (e) {
+          showToast('Koneksi terputus saat mengumpulkan ujian. Jawaban yang sudah tersimpan tetap aman; periksa koneksi lalu coba lagi.', 'error');
         }
-      } catch (e) {
-        showToast('Koneksi terputus saat mengumpulkan ujian. Jawaban Anda tetap aman, silakan coba lagi.', 'error');
-      }
+      })();
+      try { return await window._examSubmitInFlight; }
+      finally { window._examSubmitInFlight = null; }
     }
 
     /* =====================================================================
@@ -5909,10 +6121,10 @@
     let _cheatListenerActive = false;
     let _lastCheatTimestamp = 0;
 
-    function handleExamCheatEvent(reason) {
+    async function handleExamCheatEvent(reason) {
       if (!_cheatListenerActive || !STATE.examRunner.participantId) return;
       const now = Date.now();
-      // Debounce 1.5 detik agar blur + visibilitychange tidak dihitung 2x untuk 1 aksi
+      // Debounce 1.5 detik agar blur + visibilitychange tidak dihitung 2x untuk 1 aksi.
       if (now - _lastCheatTimestamp < 1500) return;
       _lastCheatTimestamp = now;
 
@@ -5925,17 +6137,31 @@
         badge.classList.remove('hidden');
       }
 
-      callBackend('recordCheatViolation', [STATE.token, {
-        examId: STATE.examRunner.exam.ExamID,
+      const recordPromise = callBackend('recordCheatViolation', [STATE.token, {
         participantId: STATE.examRunner.participantId,
-        violationType: reason,
-        count: _cheatCount
-      }], null).catch(() => {});
+        violationType: reason
+      }], null).catch(error => {
+        console.warn('Pencatatan pelanggaran gagal:', error);
+        return { success: false, message: error.message || 'Gagal mencatat pelanggaran.' };
+      });
 
-      if (maxCheat > 0 && _cheatCount >= maxCheat) {
+      const recordResult = await recordPromise;
+      if (!recordResult || !recordResult.success) {
+        showToast('Pelanggaran belum berhasil dicatat server. Periksa koneksi dan laporkan kepada pengawas.', 'warning');
+        return;
+      }
+
+      // Counter server adalah sumber kebenaran karena counter lokal reset saat resume.
+      _cheatCount = Number.isFinite(Number(recordResult.violationCount))
+        ? Number(recordResult.violationCount) : _cheatCount;
+      if (badge && countEl) {
+        countEl.textContent = maxCheat > 0 ? `${_cheatCount}/${maxCheat}` : _cheatCount;
+        badge.classList.remove('hidden');
+      }
+      if (recordResult.autoSubmitted) {
         _cheatListenerActive = false;
-        showToast(`BATAS KECURANGAN TERCAPAI (${_cheatCount}/${maxCheat})! Ujian Anda dihentikan dan dikumpulkan otomatis oleh sistem.`, 'error');
-        setTimeout(() => { executeSubmitStudentExam(true); }, 800);
+        showToast(`BATAS KECURANGAN TERCAPAI (${_cheatCount}/${maxCheat || _cheatCount})! Server telah mengumpulkan ujian.`, 'error');
+        await executeSubmitStudentExam(true); // Pengumpulan kedua idempoten; menyegarkan tampilan siswa.
         return;
       }
 
@@ -5955,9 +6181,22 @@
     });
 
     /* --- MONITORING UJIAN & RESET LOGIN (ADMIN) --- */
-    async function loadMonitoringData() {
+    async function loadMonitoringData(silent = false) {
+      if (_monitoringRequestInFlight) return;
+      _monitoringRequestInFlight = true;
+      try {
+        await loadMonitoringDataCore(silent);
+      } catch (error) {
+        console.warn('Monitoring refresh gagal:', error);
+        if (!silent) showToast('Gagal memuat monitoring: ' + (error.message || error), 'error');
+      } finally {
+        _monitoringRequestInFlight = false;
+      }
+    }
+
+    async function loadMonitoringDataCore(silent = false) {
       const examId = document.getElementById('monitoringExamSelect').value;
-      const res = await callBackend('getExamMonitoringData', [STATE.token, examId], 'Memuat data monitoring & kecurangan...');
+      const res = await callBackend('getExamMonitoringData', [STATE.token, examId], silent ? null : 'Memuat data monitoring & kecurangan...');
       if (!res || !res.success) return;
 
       const tbody = document.getElementById('monitoringTableBody');
@@ -6178,86 +6417,83 @@
       renderMathJax(previewBox);
     }
 
-    /* --- AUTO-SAVE DEBOUNCE UNTUK JAWABAN ESSAY SISWA --- */
-    let _essaySaveTimer = null;
+    /* --- AUTO-SAVE DEBOUNCE PER SOAL UNTUK JAWABAN ESSAY SISWA --- */
     function handleInputEssayAnswer(questionId, textVal) {
       const cur = STATE.examRunner.answers[questionId] || { answer: '', isDoubt: false };
       cur.answer = textVal;
       STATE.examRunner.answers[questionId] = cur;
       renderExamNavGrid();
 
-      if (_essaySaveTimer) clearTimeout(_essaySaveTimer);
-      _essaySaveTimer = setTimeout(() => {
+      const oldTimer = window._essaySaveTimers.get(questionId);
+      if (oldTimer) clearTimeout(oldTimer);
+      const timer = setTimeout(() => {
+        window._essaySaveTimers.delete(questionId);
         triggerAutoSaveAnswer(questionId);
       }, 900);
+      window._essaySaveTimers.set(questionId, timer);
     }
 
-    function flushEssayAutoSave(questionId) {
-      if (_essaySaveTimer) {
-        clearTimeout(_essaySaveTimer);
-        _essaySaveTimer = null;
-      }
-      triggerAutoSaveAnswer(questionId);
+    async function flushEssayAutoSave(questionId) {
+      const timer = window._essaySaveTimers.get(questionId);
+      if (timer) clearTimeout(timer);
+      window._essaySaveTimers.delete(questionId);
+      return await triggerAutoSaveAnswer(questionId);
     }
 
     /* --- AKSES SEMUA JAWABAN ESSAY SISWA (GURU) & EKSPOR EXCEL --- */
     async function openAllEssayAnswersModal() {
       const examId = document.getElementById('reportExamSelect').value;
-      if (!examId) {
-        showToast('Pilih jadwal ujian terlebih dahulu pada dropdown di bawah.', 'warning');
-        return;
-      }
+      if (!examId) { showToast('Pilih jadwal ujian terlebih dahulu pada dropdown di bawah.', 'warning'); return; }
       const res = await callBackend('getExamEssayAnswers', [STATE.token, examId], 'Memuat seluruh jawaban essay siswa...');
-      if (!res || !res.success) {
-        showToast((res && res.message) ? res.message : 'Gagal memuat jawaban essay.', 'warning');
-        return;
-      }
-
+      if (!res || !res.success) { showToast((res && res.message) || 'Gagal memuat jawaban essay.', 'warning'); return; }
       window._currentEssayExportData = res;
       const rows = res.rows || [];
-      if (rows.length === 0) {
-        showToast('Belum ada siswa yang mengumpulkan ujian ini.', 'info');
+      if (!rows.length) { showToast('Belum ada siswa yang mengumpulkan ujian ini.', 'info'); return; }
+      const rowsHtml = rows.map(r => {
+        const scoreInputId = `essayScore_${r.ParticipantID}_${r.QuestionID}`;
+        const pending = !r.IsGraded;
+        return `
+          <tr>
+            <td><strong>${escapeHtml(r.NIS)}</strong></td>
+            <td><strong>${escapeHtml(r.StudentName)}</strong><div style="font-size:11px;color:var(--text-muted);">${escapeHtml(r.ClassName)}</div></td>
+            <td><span class="badge badge-yellow">No. ${r.QuestionNumber}</span></td>
+            <td style="max-width:260px;font-size:12.5px;">${formatRichText(r.QuestionText)}</td>
+            <td style="white-space:pre-wrap;min-width:260px;background:#fefce8;font-size:13px;">${escapeHtml(r.StudentAnswer)}</td>
+            <td style="min-width:150px;">
+              <div style="font-size:12px;margin-bottom:5px;">${pending ? '<span class="badge badge-yellow">Belum dikoreksi</span>' : '<span class="badge badge-green">Sudah dikoreksi</span>'}</div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <input id="${scoreInputId}" type="number" class="form-control" style="width:84px;" min="0" max="${Number(r.Weight) || 1}" step="0.1" value="${Number(r.ScoreObtained) || 0}" aria-label="Nilai esai" />
+                <span>/ ${Number(r.Weight) || 1}</span>
+              </div>
+              <button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="submitEssayManualGrade('${r.ParticipantID}','${r.QuestionID}',${Number(r.Weight) || 1})">Simpan Nilai</button>
+            </td>
+          </tr>`;
+      }).join('');
+      const body = `
+        <div style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <div style="font-size:13px;"><strong>Ujian:</strong> ${escapeHtml(res.exam.ExamTitle)} (${escapeHtml(res.exam.SubjectName)}) • <strong>Jumlah Soal Essay:</strong> ${res.essayQuestions.length} butir</div>
+          <button class="btn btn-success btn-sm" onclick="exportEssayAnswersToExcel()"><i class="fa-solid fa-file-excel"></i> Ekspor Jawaban Essay ke Excel</button>
+        </div>
+        <p style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Masukkan skor sesuai bobot setiap soal. Setelah disimpan, nilai akhir peserta dihitung ulang secara otomatis.</p>
+        <div class="table-responsive"><table class="data-table"><thead><tr><th>NIS</th><th>Nama & Kelas</th><th>No Soal</th><th>Pertanyaan Essay</th><th>Jawaban Siswa</th><th>Koreksi Manual</th></tr></thead><tbody>${rowsHtml}</tbody></table></div>`;
+      openUniversalModal('Rekap & Koreksi Jawaban Essay Siswa — ' + escapeHtml(res.exam.ExamTitle), body, `<button class="btn btn-primary" onclick="closeUniversalModal()">Tutup</button>`, true);
+      renderMathJax(document.getElementById('universalModalBody'));
+    }
+
+    async function submitEssayManualGrade(participantId, questionId, maxScore) {
+      const input = document.getElementById(`essayScore_${participantId}_${questionId}`);
+      const score = Number(input?.value);
+      if (!Number.isFinite(score) || score < 0 || score > Number(maxScore)) {
+        showToast(`Nilai harus berada pada rentang 0 sampai ${maxScore}.`, 'warning');
         return;
       }
-
-      const rowsHtml = rows.map(r => `
-        <tr>
-          <td><strong>${escapeHtml(r.NIS)}</strong></td>
-          <td><strong>${escapeHtml(r.StudentName)}</strong><div style="font-size:11px; color:var(--text-muted);">${escapeHtml(r.ClassName)}</div></td>
-          <td><span class="badge badge-yellow">No. ${r.QuestionNumber}</span></td>
-          <td style="max-width:260px; font-size:12.5px;">${formatRichText(r.QuestionText)}</td>
-          <td style="white-space:pre-wrap; min-width:260px; background:#fefce8; font-size:13px;">${escapeHtml(r.StudentAnswer)}</td>
-        </tr>
-      `).join('');
-
-      const body = `
-        <div style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <div style="font-size:13px;">
-            <strong>Ujian:</strong> ${escapeHtml(res.exam.ExamTitle)} (${escapeHtml(res.exam.SubjectName)}) •
-            <strong>Jumlah Soal Essay:</strong> ${res.essayQuestions.length} butir
-          </div>
-          <button class="btn btn-success btn-sm" onclick="exportEssayAnswersToExcel()">
-            <i class="fa-solid fa-file-excel"></i> Ekspor Jawaban Essay ke Excel
-          </button>
-        </div>
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>NIS</th>
-                <th>Nama & Kelas</th>
-                <th>No Soal</th>
-                <th>Pertanyaan Essay</th>
-                <th>Jawaban Siswa</th>
-              </tr>
-            </thead>
-            <tbody>${rowsHtml}</tbody>
-          </table>
-        </div>
-      `;
-      const footer = `<button class="btn btn-primary" onclick="closeUniversalModal()">Tutup</button>`;
-      openUniversalModal('Rekap Jawaban Essay Siswa — ' + escapeHtml(res.exam.ExamTitle), body, footer, true);
-      renderMathJax(document.getElementById('universalModalBody'));
+      const res = await callBackend('gradeEssayAnswer', [STATE.token, { participantId, questionId, score }], 'Menyimpan koreksi esai dan menghitung ulang nilai akhir...');
+      if (!res || !res.success) { showToast((res && res.message) || 'Gagal menyimpan nilai esai.', 'error'); return; }
+      showToast(res.message || 'Nilai esai berhasil disimpan.', 'success');
+      await openAllEssayAnswersModal();
+      if (STATE.currentReportData?.exam?.ExamID === document.getElementById('reportExamSelect')?.value) {
+        await loadExamResultsAndAnalysis('RESULTS');
+      }
     }
 
     function exportEssayAnswersToExcel() {
@@ -6335,8 +6571,30 @@
         }
         return a;
       };
+      // Preview menggunakan algoritme yang sama: shuffle per tingkat kesulitan,
+      // lalu interleave tiap strata agar urutan tidak mengelompok berdasarkan level.
+      const shuffleByDifficulty = (items) => {
+        const tiers = new Map();
+        items.forEach(q => {
+          const key = String(q.Difficulty || 'Sedang').trim().toLocaleLowerCase('id-ID');
+          if (!tiers.has(key)) tiers.set(key, []);
+          tiers.get(key).push(q);
+        });
+        const keys = shuffleArr(Array.from(tiers.keys()));
+        keys.forEach(key => tiers.set(key, shuffleArr(tiers.get(key))));
+        const ordered = [];
+        let remaining = true;
+        while (remaining) {
+          remaining = false;
+          for (const key of keys) {
+            const tier = tiers.get(key);
+            if (tier.length) { ordered.push(tier.shift()); remaining = true; }
+          }
+        }
+        return ordered;
+      };
 
-      if (randomizeQ) qList = shuffleArr(qList);
+      if (randomizeQ) qList = shuffleByDifficulty(qList);
 
       const formattedQs = qList.map((raw, idx) => {
         let opts = Array.isArray(raw.Options) ? raw.Options.slice() : [];
