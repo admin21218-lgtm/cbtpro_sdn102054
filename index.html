@@ -948,6 +948,7 @@
       box-shadow: var(--shadow-sm);
       border: 1px solid var(--border);
     }
+    #examRunnerView.exam-answer-locked .question-stage { pointer-events: none; user-select: none; opacity: .72; }
     .question-nav-panel {
       background: #fff;
       border-radius: 14px;
@@ -2171,13 +2172,19 @@
     };
 
     /* ================= HELPER KOMUNIKASI BACKEND GAS ================= */
+    let _loadingRequestCount = 0;
     function showLoading(text) {
-      document.getElementById('loadingText').textContent = text || 'Memproses data...';
-      document.getElementById('loadingOverlay').classList.remove('hidden');
+      _loadingRequestCount = Math.min(_loadingRequestCount + 1, 1000);
+      const label = document.getElementById('loadingText');
+      const overlay = document.getElementById('loadingOverlay');
+      if (label) label.textContent = text || 'Memproses data...';
+      if (overlay) overlay.classList.remove('hidden');
     }
 
     function hideLoading() {
-      document.getElementById('loadingOverlay').classList.add('hidden');
+      _loadingRequestCount = Math.max(0, _loadingRequestCount - 1);
+      const overlay = document.getElementById('loadingOverlay');
+      if (_loadingRequestCount === 0 && overlay) overlay.classList.add('hidden');
     }
 
     function showToast(message, type = 'info') {
@@ -2208,6 +2215,23 @@
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    // Encode nilai dinamis untuk literal string JavaScript di atribut inline handler.
+    // escapeHtml() hanya tepat untuk konteks HTML dan tidak cukup untuk onclick.
+    function escapeJsString(value) {
+      return String(value ?? '').replace(/[\\'"&<>\u0000-\u001f\u007f\u2028\u2029]/g, character => {
+        if (character === '\\') return '\\\\';
+        if (character === "'") return '\\x27';
+        if (character === '"') return '\\x22';
+        if (character === '&') return '\\x26';
+        if (character === '<') return '\\x3C';
+        if (character === '>') return '\\x3E';
+        if (character === '\n') return '\\n';
+        if (character === '\r') return '\\r';
+        const code = character.charCodeAt(0).toString(16).padStart(4, '0');
+        return '\\u' + code;
+      });
     }
 
     /**
@@ -2379,20 +2403,142 @@
       return _sbClient;
     }
 
+    function cbtAssetsFunctionUrl() {
+      return `${SUPABASE_CONFIG.URL.replace(/\/$/, '')}/functions/v1/cbt-assets`;
+    }
+
+    async function invokeCbtEdgeFunction(functionName, options = {}) {
+      const url = `${SUPABASE_CONFIG.URL.replace(/\/$/, '')}/functions/v1/${functionName}`;
+      const headers = new Headers(options.headers || {});
+      headers.set('apikey', SUPABASE_CONFIG.ANON_KEY);
+      const response = await fetch(url, { ...options, headers });
+      let payload = null;
+      try { payload = await response.json(); } catch (_) { payload = null; }
+      if (!response.ok && response.status !== 429) {
+        throw new Error((payload && payload.message) || `Layanan ${functionName} gagal (${response.status}).`);
+      }
+      return payload || { success: false, message: 'Respons layanan tidak valid.' };
+    }
+
+    function getCbtStoragePath(rawUrl) {
+      try {
+        const url = new URL(String(rawUrl || ''), window.location.href);
+        const base = new URL(SUPABASE_CONFIG.URL);
+        if (url.origin !== base.origin) return '';
+        const match = url.pathname.match(/\/storage\/v1\/object\/(?:private|sign|public)\/cbt-assets\/(.+)$/i);
+        if (!match) return '';
+        const encodedPath = match[1].split(/[?#]/, 1)[0].replace(/^\/+|\/+$/g, '');
+        try { return decodeURIComponent(encodedPath); } catch (_) { return ''; }
+      } catch (_) { return ''; }
+    }
+
+    function isCbtPrivateStorageReference(rawUrl) {
+      try {
+        const url = new URL(String(rawUrl || ''), window.location.href);
+        return url.origin === new URL(SUPABASE_CONFIG.URL).origin && /\/storage\/v1\/object\/private\/cbt-assets\//i.test(url.pathname);
+      } catch (_) { return false; }
+    }
+
+    function buildCbtPrivateStorageReference(path) {
+      const safePath = String(path || '').split('/').filter(Boolean).map(encodeURIComponent).join('/');
+      return `${SUPABASE_CONFIG.URL.replace(/\/$/, '')}/storage/v1/object/private/cbt-assets/${safePath}`;
+    }
+
+    function normalizeCbtStorageReferences(value) {
+      if (typeof value === 'string') {
+        return value.replace(/https?:\/\/[^\s"'<>]+\/storage\/v1\/object\/(?:private|sign|public)\/cbt-assets\/[^\s"'<>]+/gi, candidate => {
+          const path = getCbtStoragePath(candidate.replace(/[),]+$/, ''));
+          return path ? buildCbtPrivateStorageReference(path) : candidate;
+        });
+      }
+      if (Array.isArray(value)) return value.map(normalizeCbtStorageReferences);
+      if (value && typeof value === 'object') {
+        const result = {};
+        Object.entries(value).forEach(([key, item]) => { result[key] = normalizeCbtStorageReferences(item); });
+        return result;
+      }
+      return value;
+    }
+
+    function collectCbtStoragePaths(value, output = new Set()) {
+      if (typeof value === 'string') {
+        const urls = value.match(/https?:\/\/[^\s"'<>]+\/storage\/v1\/object\/(?:private|sign|public)\/cbt-assets\/[^\s"'<>]+/gi) || [];
+        urls.forEach(candidate => {
+          const path = getCbtStoragePath(candidate.replace(/[),]+$/, ''));
+          if (path) output.add(path);
+        });
+      } else if (Array.isArray(value)) {
+        value.forEach(item => collectCbtStoragePaths(item, output));
+      } else if (value && typeof value === 'object') {
+        Object.values(value).forEach(item => collectCbtStoragePaths(item, output));
+      }
+      return output;
+    }
+
+    async function resolveCbtStorageReferences(value, sessionToken) {
+      if (!sessionToken || value === null || value === undefined) return value;
+      const paths = Array.from(collectCbtStoragePaths(value));
+      if (!paths.length) return value;
+      const signed = new Map();
+      for (let i = 0; i < paths.length; i += 50) {
+        const batch = paths.slice(i, i + 50);
+        const response = await invokeCbtEdgeFunction('cbt-assets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-cbt-session': sessionToken },
+          body: JSON.stringify({ action: 'sign', paths: batch })
+        });
+        if (!response || !response.success || !response.urls) {
+          console.warn('Private asset signing failed; affected images will be hidden:', (response && response.message) || 'No signing response');
+          batch.forEach(path => signed.set(path, ''));
+          continue;
+        }
+        Object.entries(response.urls).forEach(([path, url]) => signed.set(path, url));
+        batch.forEach(path => { if (!signed.has(path)) signed.set(path, ''); });
+      }
+      const rewrite = input => {
+        if (typeof input === 'string') {
+          return input.replace(/https?:\/\/[^\s"'<>]+\/storage\/v1\/object\/(?:private|sign|public)\/cbt-assets\/[^\s"'<>]+/gi, candidate => {
+            const path = getCbtStoragePath(candidate.replace(/[),]+$/, ''));
+            return path ? (signed.get(path) || '') : candidate;
+          });
+        }
+        if (Array.isArray(input)) return input.map(rewrite);
+        if (input && typeof input === 'object') {
+          const result = {};
+          Object.entries(input).forEach(([key, item]) => { result[key] = rewrite(item); });
+          return result;
+        }
+        return input;
+      };
+      return rewrite(value);
+    }
+
     async function uploadBinaryToSupabaseStorage(uint8Arr, mimeType, prefix = 'img_') {
-      const sb = getSupabaseClient();
-      const ext = (mimeType && mimeType.includes('png')) ? 'png' : ((mimeType && mimeType.includes('gif')) ? 'gif' : ((mimeType && mimeType.includes('webp')) ? 'webp' : 'jpg'));
-      const filePath = `${prefix}${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const blob = new Blob([uint8Arr], { type: mimeType || 'image/png' });
-      const { error } = await sb.storage.from(SUPABASE_CONFIG.BUCKET).upload(filePath, blob, { upsert: true });
-      if (error) throw new Error('Gagal upload gambar ke Supabase Storage: ' + error.message);
-      const { data } = sb.storage.from(SUPABASE_CONFIG.BUCKET).getPublicUrl(filePath);
-      return data.publicUrl;
+      if (!STATE.token) throw new Error('Sesi guru tidak tersedia. Silakan login kembali sebelum mengunggah gambar.');
+      const bytes = uint8Arr instanceof Uint8Array ? uint8Arr : new Uint8Array(uint8Arr || []);
+      const allowed = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp']);
+      const mime = String(mimeType || 'image/png').toLowerCase();
+      if (!allowed.has(mime)) throw new Error('Format gambar tidak didukung. Gunakan PNG, JPG, GIF, atau WEBP.');
+      if (!bytes.byteLength || bytes.byteLength > 8 * 1024 * 1024) throw new Error('Ukuran gambar harus 1 byte sampai 8 MB.');
+      const form = new FormData();
+      const ext = ({ 'image/png':'png', 'image/jpeg':'jpg', 'image/gif':'gif', 'image/webp':'webp' })[mime];
+      form.append('file', new Blob([bytes], { type: mime }), `${String(prefix || 'image').replace(/[^A-Za-z0-9_-]/g, '').slice(0,20) || 'image'}.${ext}`);
+      const response = await invokeCbtEdgeFunction('cbt-assets', {
+        method: 'POST',
+        headers: { 'x-cbt-session': STATE.token },
+        body: form
+      });
+      if (!response || !response.success || !response.url) {
+        throw new Error((response && response.message) || 'Gagal mengunggah gambar ke penyimpanan privat.');
+      }
+      return response.url;
     }
 
     async function uploadBase64ToSupabaseStorage(base64Str, mimeType, prefix = 'img_') {
-      const clean = String(base64Str).replace(/^data:image\/\w+;base64,/, '');
+      const clean = String(base64Str || '').replace(/^data:image\/(?:png|jpe?g|gif|webp);base64,/i, '');
+      if (!clean || clean.length > 12 * 1024 * 1024) throw new Error('Data gambar kosong atau melebihi batas ukuran.');
       const binStr = atob(clean);
+      if (binStr.length > 8 * 1024 * 1024) throw new Error('Ukuran gambar maksimal 8 MB.');
       const bytes = new Uint8Array(binStr.length);
       for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
       return await uploadBinaryToSupabaseStorage(bytes, mimeType, prefix);
@@ -2693,50 +2839,81 @@
     async function callBackend(funcName, args = [], loadingMsg = 'Memuat data...') {
       if (loadingMsg) showLoading(loadingMsg);
       try {
-        // 1. Fitur Word Template & Impor Word diproses langsung di browser + Supabase Storage
         if (funcName === 'generateOfficialWordTemplate') {
-          const res = await generateOfficialWordTemplateClient();
-          if (loadingMsg) hideLoading();
-          return res;
+          return await generateOfficialWordTemplateClient();
         }
         if (funcName === 'parseWordDocumentForPreview') {
-          const res = await parseWordDocumentClient(args[1] || {});
-          if (loadingMsg) hideLoading();
-          return res;
+          return await parseWordDocumentClient(args[1] || {});
         }
 
-        // 2. Upload gambar Base64 ke Supabase Storage sebelum dikirim ke RPC database
-        const cleanArgs = JSON.parse(JSON.stringify(args || []));
+        // Login memakai Edge Function agar pembatasan percobaan dilakukan sebelum RPC.
+        if (funcName === 'loginUser') {
+          const credentials = (args && args[0]) || {};
+          const loginResult = await invokeCbtEdgeFunction('cbt-login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: credentials.username, password: credentials.password })
+          });
+          if (loginResult && loginResult.success && loginResult.session && loginResult.session.token) {
+            return await resolveCbtStorageReferences(loginResult, loginResult.session.token);
+          }
+          return loginResult;
+        }
+
+        // Upload base64 lebih dulu; URL bertanda tangan dinormalisasi menjadi referensi privat
+        // sebelum disimpan agar URL tidak kedaluwarsa di dalam HTML/database.
+        let cleanArgs = JSON.parse(JSON.stringify(args || []));
         if (funcName === 'saveSchoolSettings' && cleanArgs[1] && cleanArgs[1].logoBase64) {
           cleanArgs[1].SCHOOL_LOGO = await uploadBase64ToSupabaseStorage(cleanArgs[1].logoBase64, cleanArgs[1].logoMimeType, 'school_logo_');
           delete cleanArgs[1].logoBase64;
+          delete cleanArgs[1].logoMimeType;
         }
         if (funcName === 'saveQuestionItem' && cleanArgs[1]) {
           if (cleanArgs[1].questionImageBase64) {
             cleanArgs[1].QuestionImageURL = await uploadBase64ToSupabaseStorage(cleanArgs[1].questionImageBase64, cleanArgs[1].questionImageMime, 'q_img_');
             delete cleanArgs[1].questionImageBase64;
+            delete cleanArgs[1].questionImageMime;
           }
           if (Array.isArray(cleanArgs[1].Options)) {
-            for (const o of cleanArgs[1].Options) {
-              if (o.imageBase64) {
-                o.OptionImageURL = await uploadBase64ToSupabaseStorage(o.imageBase64, o.imageMime, 'opt_img_');
-                delete o.imageBase64;
+            for (const option of cleanArgs[1].Options) {
+              if (option.imageBase64) {
+                option.OptionImageURL = await uploadBase64ToSupabaseStorage(option.imageBase64, option.imageMime, 'opt_img_');
+                delete option.imageBase64;
+                delete option.imageMime;
               }
             }
           }
         }
+        cleanArgs = normalizeCbtStorageReferences(cleanArgs);
 
-        // 3. Panggil PostgreSQL RPC cbt_api() di Supabase
         const sb = getSupabaseClient();
         const { data, error } = await sb.rpc('cbt_api', { p_action: funcName, p_args: cleanArgs });
-        if (error) throw new Error(error.message);
-        if (loadingMsg) hideLoading();
-        return data;
+        if (error) throw new Error(error.message || 'RPC CBT Pro gagal diproses.');
+        const token = STATE.token || '';
+        if (funcName === 'getPublicSettings' && !token && data && typeof data.SCHOOL_LOGO === 'string') {
+          const logoPath = getCbtStoragePath(data.SCHOOL_LOGO);
+          if (logoPath) {
+            try {
+              const publicLogo = await invokeCbtEdgeFunction('cbt-assets', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'public-school-logo' })
+              });
+              data.SCHOOL_LOGO = publicLogo && publicLogo.success && publicLogo.url
+                ? publicLogo.url
+                : 'https://cdn-icons-png.flaticon.com/512/3135/3135755.png';
+            } catch (_) {
+              data.SCHOOL_LOGO = 'https://cdn-icons-png.flaticon.com/512/3135/3135755.png';
+            }
+          }
+        }
+        return token ? await resolveCbtStorageReferences(data, token) : data;
       } catch (err) {
-        if (loadingMsg) hideLoading();
         const msg = (err && err.message) ? err.message : String(err);
         showToast(msg, 'error');
         throw err;
+      } finally {
+        if (loadingMsg) hideLoading();
       }
     }
 
@@ -2782,7 +2959,9 @@
     function applySchoolBranding() {
       const s = STATE.settings || {};
       const name = s.SCHOOL_NAME || 'SMP NEGERI UNGGULAN NUSANTARA';
-      const logo = s.SCHOOL_LOGO || 'https://cdn-icons-png.flaticon.com/512/3135/3135755.png';
+      const configuredLogo = s.SCHOOL_LOGO || '';
+      const fallbackLogo = 'https://cdn-icons-png.flaticon.com/512/3135/3135755.png';
+      const logo = (configuredLogo && !isCbtPrivateStorageReference(configuredLogo)) ? safeUrl(configuredLogo, true) || fallbackLogo : fallbackLogo;
       const tp = 'TP ' + (s.ACADEMIC_YEAR || '2026/2027') + ' - ' + (s.SEMESTER || 'Ganjil');
 
       document.getElementById('loginSchoolLogo').src = logo;
@@ -2814,7 +2993,7 @@
     async function handleLoginSubmit(e) {
       e.preventDefault();
       const username = document.getElementById('loginUsername').value.trim();
-      const password = document.getElementById('loginPassword').value.trim();
+      const password = document.getElementById('loginPassword').value;
       const res = await callBackend('loginUser', [{ username, password }], 'Memverifikasi akun...');
       if (!res.success) {
         showToast(res.message, 'error');
@@ -2835,6 +3014,19 @@
       if (STATE.examRunner.timerInterval) {
         clearInterval(STATE.examRunner.timerInterval);
       }
+      if (STATE.session && STATE.session.Role === 'SISWA' && STATE.examRunner.participantId && !STATE.examRunner.isPreview) {
+        setExamAnswerInputLock(true);
+        const flushed = await flushAllPendingAnswerSaves();
+        if (!flushed && !window.confirm('Sebagian jawaban belum terkonfirmasi tersimpan. Tetap keluar? Jawaban yang belum diterima server dapat hilang.')) {
+          setExamAnswerInputLock(false);
+          _cheatListenerActive = true;
+          startExamCountdownTimer();
+          return;
+        }
+      }
+      if (window._answerSaveContext) window._answerSaveContext.active = false;
+      for (const timer of window._essaySaveTimers.values()) clearTimeout(timer);
+      window._essaySaveTimers.clear();
       if (STATE.token) {
         try { await callBackend('logoutUser', [STATE.token], 'Keluar dari sesi...'); }
         catch (error) { console.warn('Logout server gagal; sesi lokal tetap diakhiri:', error); }
@@ -2842,6 +3034,17 @@
       localStorage.removeItem('CBT_PRO_SESSION_TOKEN');
       STATE.token = '';
       STATE.session = null;
+      STATE.examRunner.participantId = null;
+      STATE.examRunner.exam = null;
+      STATE.examRunner.questions = [];
+      STATE.examRunner.answers = {};
+      STATE.examRunner.currentIndex = 0;
+      STATE.examRunner.remainingSeconds = 0;
+      setExamAnswerInputLock(false);
+      window._answerSaveQueues.clear();
+      window._answerSaveDirty.clear();
+      window._answerSaveRevision.clear();
+      window._answerSaveContext = null;
       document.getElementById('teacherAppView').classList.add('hidden');
       document.getElementById('studentDashboardView').classList.add('hidden');
       document.getElementById('examRunnerView').classList.add('hidden');
@@ -2949,33 +3152,33 @@
       const clsFilter = document.getElementById('filterStudentClass');
       const curClsVal = clsFilter.value;
       clsFilter.innerHTML = '<option value="">-- Semua Kelas --</option>' +
-        STATE.master.classes.map(c => `<option value="${c.ClassID}">${escapeHtml(c.ClassName)} (Kelas ${escapeHtml(c.GradeLevel)})</option>`).join('');
+        STATE.master.classes.map(c => `<option value="${escapeHtml(c.ClassID)}">${escapeHtml(c.ClassName)} (Kelas ${escapeHtml(c.GradeLevel)})</option>`).join('');
       clsFilter.value = curClsVal;
 
       // Filter Bank Soal & Impor Word
       const bankOptionsHtml = '<option value="">-- Semua Bank Soal --</option>' +
-        STATE.master.banks.map(b => `<option value="${b.BankID}">${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)} - Kls ${escapeHtml(b.ClassLevel)})</option>`).join('');
+        STATE.master.banks.map(b => `<option value="${escapeHtml(b.BankID)}">${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)} - Kls ${escapeHtml(b.ClassLevel)})</option>`).join('');
       document.getElementById('filterQBank').innerHTML = bankOptionsHtml;
 
       document.getElementById('wordImportBankSelect').innerHTML = '<option value="">-- Pilih Bank Soal Tujuan --</option>' +
-        STATE.master.banks.map(b => `<option value="${b.BankID}">${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)} - Kls ${escapeHtml(b.ClassLevel)})</option>`).join('');
+        STATE.master.banks.map(b => `<option value="${escapeHtml(b.BankID)}">${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)} - Kls ${escapeHtml(b.ClassLevel)})</option>`).join('');
 
       // Filter Mata Pelajaran
       const subjOptionsHtml = '<option value="">-- Semua Mata Pelajaran --</option>' +
-        STATE.master.subjects.map(s => `<option value="${s.SubjectID}">${escapeHtml(s.SubjectCode)} - ${escapeHtml(s.SubjectName)}</option>`).join('');
+        STATE.master.subjects.map(s => `<option value="${escapeHtml(s.SubjectID)}">${escapeHtml(s.SubjectCode)} - ${escapeHtml(s.SubjectName)}</option>`).join('');
       document.getElementById('filterQSubject').innerHTML = subjOptionsHtml;
       document.getElementById('analysisSubjectSelect').innerHTML = '<option value="">-- Pilih Mata Pelajaran --</option>' +
-        STATE.master.subjects.map(s => `<option value="${s.SubjectID}">${escapeHtml(s.SubjectName)}</option>`).join('');
+        STATE.master.subjects.map(s => `<option value="${escapeHtml(s.SubjectID)}">${escapeHtml(s.SubjectName)}</option>`).join('');
 
       // Dropdown Pilih Ujian pada Laporan & Analisis
       const examOpts = '<option value="">-- Pilih Jadwal Ujian --</option>' +
-        STATE.master.exams.map(ex => `<option value="${ex.ExamID}">${escapeHtml(ex.ExamTitle)} (${escapeHtml(ex.SubjectName)} - ${escapeHtml(ex.ExamDate)})</option>`).join('');
+        STATE.master.exams.map(ex => `<option value="${escapeHtml(ex.ExamID)}">${escapeHtml(ex.ExamTitle)} (${escapeHtml(ex.SubjectName)} - ${escapeHtml(ex.ExamDate)})</option>`).join('');
       document.getElementById('reportExamSelect').innerHTML = examOpts;
       document.getElementById('analysisExamSelect').innerHTML = examOpts;
 
       const monEx = document.getElementById('monitoringExamSelect');
       if (monEx) monEx.innerHTML = '<option value="">-- Semua Ujian --</option>' +
-        STATE.master.exams.map(ex => `<option value="${ex.ExamID}">${escapeHtml(ex.ExamTitle)} (${escapeHtml(ex.SubjectName)} - ${escapeHtml(ex.ExamDate)})</option>`).join('');
+        STATE.master.exams.map(ex => `<option value="${escapeHtml(ex.ExamID)}">${escapeHtml(ex.ExamTitle)} (${escapeHtml(ex.SubjectName)} - ${escapeHtml(ex.ExamDate)})</option>`).join('');
 
       const attEx = document.getElementById('printAttExamSelect');
       if (attEx) attEx.innerHTML = examOpts;
@@ -3003,7 +3206,18 @@
 
       const fileInput = document.getElementById('setLogoFileInput');
       if (fileInput.files && fileInput.files[0]) {
-        const fileData = await readFileAsBase64(fileInput.files[0]);
+        const logoFile = fileInput.files[0];
+        if (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(String(logoFile.type || '').toLowerCase())) {
+          showToast('Logo harus berupa PNG, JPG, GIF, atau WEBP.', 'error');
+          fileInput.value = '';
+          return;
+        }
+        if (logoFile.size < 1 || logoFile.size > 8 * 1024 * 1024) {
+          showToast('Ukuran logo harus 1 byte sampai 8 MB.', 'error');
+          fileInput.value = '';
+          return;
+        }
+        const fileData = await readFileAsBase64(logoFile);
         payload.logoBase64 = fileData.base64;
         payload.logoMimeType = fileData.mimeType;
       }
@@ -3062,8 +3276,8 @@
             <td>${escapeHtml(sNames || 'Semua Mapel')}</td>
             <td>${escapeHtml(t.Phone || '-')}</td>
             <td>
-              <button class="btn btn-outline btn-sm" onclick="openTeacherModal('${t.TeacherID}')"><i class="fa-solid fa-pen"></i></button>
-              <button class="btn btn-danger btn-sm" onclick="confirmDeleteTeacher('${t.TeacherID}', '${escapeHtml(t.FullName)}')"><i class="fa-solid fa-trash"></i></button>
+              <button class="btn btn-outline btn-sm" onclick="openTeacherModal('${escapeJsString(t.TeacherID)}')"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-danger btn-sm" onclick="confirmDeleteTeacher('${escapeJsString(t.TeacherID)}', '${escapeJsString(t.FullName)}')"><i class="fa-solid fa-trash"></i></button>
             </td>
           </tr>
         `;
@@ -3075,7 +3289,7 @@
       const selectedSubj = String(t.SubjectIDs || '').split(',').map(s => s.trim());
       const subjCheckboxes = STATE.master.subjects.map(s => `
         <label style="display:inline-flex; align-items:center; gap:6px; margin-right:14px; font-weight:500;">
-          <input type="checkbox" name="tchSubjChk" value="${s.SubjectID}" ${selectedSubj.includes(s.SubjectID) ? 'checked' : ''}>
+          <input type="checkbox" name="tchSubjChk" value="${escapeHtml(s.SubjectID)}" ${selectedSubj.includes(s.SubjectID) ? 'checked' : ''}>
           ${escapeHtml(s.SubjectName)}
         </label>
       `).join('');
@@ -3096,7 +3310,7 @@
           </div>
           <div class="form-group">
             <label>Password ${teacherId ? '(Kosongkan jika tidak diubah)' : '*'}</label>
-            <input type="password" id="mdlTchPass" class="form-control" placeholder="${teacherId ? 'Biarkan kosong jika tetap' : 'Masukkan password'}">
+            <input type="password" id="mdlTchPass" class="form-control" minlength="10" maxlength="72" autocomplete="new-password" placeholder="${teacherId ? 'Biarkan kosong jika tetap' : 'Password minimal 10 karakter'}">
           </div>
           <div class="form-group">
             <label>Nomor HP / WhatsApp</label>
@@ -3110,7 +3324,7 @@
       `;
       const footer = `
         <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
-        <button class="btn btn-primary" onclick="submitTeacherModal('${teacherId}')"><i class="fa-solid fa-check"></i> Simpan Guru</button>
+        <button class="btn btn-primary" onclick="submitTeacherModal('${escapeJsString(teacherId)}')"><i class="fa-solid fa-check"></i> Simpan Guru</button>
       `;
       openUniversalModal(teacherId ? 'Edit Data Guru' : 'Tambah Guru Baru', body, footer);
     }
@@ -3122,7 +3336,7 @@
         NIP: document.getElementById('mdlTchNip').value.trim(),
         FullName: document.getElementById('mdlTchName').value.trim(),
         Username: document.getElementById('mdlTchUser').value.trim(),
-        Password: document.getElementById('mdlTchPass').value.trim(),
+        Password: document.getElementById('mdlTchPass').value,
         Phone: document.getElementById('mdlTchPhone').value.trim(),
         SubjectIDs: checkedSubjs.join(',')
       };
@@ -3160,8 +3374,8 @@
           <td><strong>${escapeHtml(s.SubjectName)}</strong></td>
           <td style="color:var(--text-muted); font-size:12px;">${escapeHtml(s.SubjectID)}</td>
           <td>
-            <button class="btn btn-outline btn-sm" onclick="openSubjectModal('${s.SubjectID}')"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn btn-danger btn-sm" onclick="confirmDeleteSubject('${s.SubjectID}', '${escapeHtml(s.SubjectName)}')"><i class="fa-solid fa-trash"></i></button>
+            <button class="btn btn-outline btn-sm" onclick="openSubjectModal('${escapeJsString(s.SubjectID)}')"><i class="fa-solid fa-pen"></i></button>
+            <button class="btn btn-danger btn-sm" onclick="confirmDeleteSubject('${escapeJsString(s.SubjectID)}', '${escapeJsString(s.SubjectName)}')"><i class="fa-solid fa-trash"></i></button>
           </td>
         </tr>
       `).join('');
@@ -3181,7 +3395,7 @@
       `;
       const footer = `
         <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
-        <button class="btn btn-primary" onclick="submitSubjectModal('${subjectId}')"><i class="fa-solid fa-check"></i> Simpan</button>
+        <button class="btn btn-primary" onclick="submitSubjectModal('${escapeJsString(subjectId)}')"><i class="fa-solid fa-check"></i> Simpan</button>
       `;
       openUniversalModal(subjectId ? 'Edit Mata Pelajaran' : 'Tambah Mata Pelajaran', body, footer);
     }
@@ -3226,8 +3440,8 @@
             <td>Tingkat Kelas ${escapeHtml(c.GradeLevel)}</td>
             <td><span class="badge badge-green">${count} Siswa</span></td>
             <td>
-              <button class="btn btn-outline btn-sm" onclick="openClassModal('${c.ClassID}')"><i class="fa-solid fa-pen"></i></button>
-              <button class="btn btn-danger btn-sm" onclick="confirmDeleteClass('${c.ClassID}', '${escapeHtml(c.ClassName)}')"><i class="fa-solid fa-trash"></i></button>
+              <button class="btn btn-outline btn-sm" onclick="openClassModal('${escapeJsString(c.ClassID)}')"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-danger btn-sm" onclick="confirmDeleteClass('${escapeJsString(c.ClassID)}', '${escapeJsString(c.ClassName)}')"><i class="fa-solid fa-trash"></i></button>
             </td>
           </tr>
         `;
@@ -3250,7 +3464,7 @@
       `;
       const footer = `
         <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
-        <button class="btn btn-primary" onclick="submitClassModal('${classId}')"><i class="fa-solid fa-check"></i> Simpan Kelas</button>
+        <button class="btn btn-primary" onclick="submitClassModal('${escapeJsString(classId)}')"><i class="fa-solid fa-check"></i> Simpan Kelas</button>
       `;
       openUniversalModal(classId ? 'Edit Data Kelas' : 'Tambah Kelas Baru', body, footer);
     }
@@ -3307,9 +3521,9 @@
           <td>${escapeHtml(s.Username)}</td>
           <td>${s.IsLoggedIn ? '<span class="badge badge-green">Aktif / Terkunci</span>' : '<span class="badge badge-gray">Offline</span>'}</td>
           <td>
-            <button class="btn btn-warning btn-sm" onclick="handleResetStudentLogin('${s.StudentID}', '${escapeHtml(s.FullName)}')" title="Reset Login Siswa"><i class="fa-solid fa-unlock-keyhole"></i></button>
-            <button class="btn btn-outline btn-sm" onclick="openStudentModal('${s.StudentID}')" title="Edit Siswa"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn btn-danger btn-sm" onclick="confirmDeleteStudent('${s.StudentID}', '${escapeHtml(s.FullName)}')" title="Hapus Siswa"><i class="fa-solid fa-trash"></i></button>
+            <button class="btn btn-warning btn-sm" onclick="handleResetStudentLogin('${escapeJsString(s.StudentID)}', '${escapeJsString(s.FullName)}')" title="Reset Login Siswa"><i class="fa-solid fa-unlock-keyhole"></i></button>
+            <button class="btn btn-outline btn-sm" onclick="openStudentModal('${escapeJsString(s.StudentID)}')" title="Edit Siswa"><i class="fa-solid fa-pen"></i></button>
+            <button class="btn btn-danger btn-sm" onclick="confirmDeleteStudent('${escapeJsString(s.StudentID)}', '${escapeJsString(s.FullName)}')" title="Hapus Siswa"><i class="fa-solid fa-trash"></i></button>
           </td>
         </tr>
       `).join('');
@@ -3318,7 +3532,7 @@
     function openStudentModal(studentId = '') {
       const s = STATE.master.students.find(x => x.StudentID === studentId) || {};
       const clsOptions = STATE.master.classes.map(c =>
-        `<option value="${c.ClassID}" ${String(s.ClassID) === String(c.ClassID) ? 'selected' : ''}>${escapeHtml(c.ClassName)}</option>`
+        `<option value="${escapeHtml(c.ClassID)}" ${String(s.ClassID) === String(c.ClassID) ? 'selected' : ''}>${escapeHtml(c.ClassName)}</option>`
       ).join('');
 
       const body = `
@@ -3344,14 +3558,14 @@
             <input type="text" id="mdlStdUser" class="form-control" value="${escapeHtml(s.Username || '')}" placeholder="Otomatis mengikuti NIS jika kosong">
           </div>
           <div class="form-group">
-            <label>Password ${studentId ? '(Kosongkan jika tetap)' : '(Default = NIS jika kosong)'}</label>
-            <input type="password" id="mdlStdPass" class="form-control" placeholder="${studentId ? 'Kosongkan jika tidak diubah' : 'Default sama dengan NIS'}">
+            <label>Password ${studentId ? '(Kosongkan jika tetap; minimal 10 karakter bila diubah)' : '(Wajib; minimal 10 karakter)'}</label>
+            <input type="password" id="mdlStdPass" class="form-control" minlength="10" maxlength="72" autocomplete="new-password" placeholder="${studentId ? 'Kosongkan jika tidak diubah' : 'Tentukan password yang kuat'}">
           </div>
         </div>
       `;
       const footer = `
         <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
-        <button class="btn btn-primary" onclick="submitStudentModal('${studentId}')"><i class="fa-solid fa-check"></i> Simpan Siswa</button>
+        <button class="btn btn-primary" onclick="submitStudentModal('${escapeJsString(studentId)}')"><i class="fa-solid fa-check"></i> Simpan Siswa</button>
       `;
       openUniversalModal(studentId ? 'Edit Data Siswa' : 'Tambah Siswa Baru', body, footer);
     }
@@ -3364,7 +3578,7 @@
         FullName: document.getElementById('mdlStdName').value.trim(),
         ClassID: document.getElementById('mdlStdClass').value,
         Username: document.getElementById('mdlStdUser').value.trim(),
-        Password: document.getElementById('mdlStdPass').value.trim()
+        Password: document.getElementById('mdlStdPass').value
       };
       const res = await callBackend('saveStudent', [STATE.token, payload], 'Menyimpan data siswa...');
       if (res.success) {
@@ -3387,9 +3601,9 @@
 
     function downloadStudentExcelTemplate() {
       const sampleData = [
-        { NIS: '2026001', NISN: '0091234561', Nama: 'Ahmad Fauzan', Kelas: 'VII-A', Username: '2026001', Password: '2026001' },
-        { NIS: '2026002', NISN: '0091234562', Nama: 'Siti Rahmawati', Kelas: 'VII-A', Username: '2026002', Password: '2026002' },
-        { NIS: '2026003', NISN: '0091234563', Nama: 'Budi Santoso', Kelas: 'VII-B', Username: '2026003', Password: '2026003' }
+        { NIS: '2026001', NISN: '0091234561', Nama: 'Ahmad Fauzan', Kelas: 'VII-A', Username: 'ahmad.fauzan', Password: '' },
+        { NIS: '2026002', NISN: '0091234562', Nama: 'Siti Rahmawati', Kelas: 'VII-A', Username: 'siti.rahmawati', Password: '' },
+        { NIS: '2026003', NISN: '0091234563', Nama: 'Budi Santoso', Kelas: 'VII-B', Username: 'budi.santoso', Password: '' }
       ];
       const ws = XLSX.utils.json_to_sheet(sampleData);
       const wb = XLSX.utils.book_new();
@@ -3398,8 +3612,13 @@
     }
 
     function handleImportStudentExcel(event) {
-      const file = event.target.files[0];
+      const file = event && event.target && event.target.files ? event.target.files[0] : null;
       if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        showToast('Ukuran file Excel maksimal 5 MB.', 'error');
+        event.target.value = '';
+        return;
+      }
       const reader = new FileReader();
       reader.onload = async (e) => {
         try {
@@ -3411,6 +3630,18 @@
 
           if (!jsonRows || jsonRows.length === 0) {
             showToast('File Excel kosong atau format tidak sesuai.', 'error');
+            return;
+          }
+          if (jsonRows.length > 500) {
+            showToast('Impor dibatasi maksimal 500 siswa per batch.', 'error');
+            return;
+          }
+          const invalidPasswordRows = jsonRows.filter(row => {
+            const passwordValue = String(row.Password ?? row.password ?? '');
+            return new TextEncoder().encode(passwordValue).length < 10 || new TextEncoder().encode(passwordValue).length > 72;
+          }).length;
+          if (invalidPasswordRows > 0) {
+            showToast(`${invalidPasswordRows} baris memiliki password kosong atau tidak memenuhi panjang 10–72 byte. Isi kolom Password sebelum impor.`, 'error');
             return;
           }
 
@@ -3445,10 +3676,10 @@
           <td>${escapeHtml(b.TeacherName)}</td>
           <td><span class="badge badge-green">${b.QuestionCount || 0} Soal</span></td>
           <td>
-            <button class="btn btn-primary btn-sm" onclick="openQuestionsOfBank('${b.BankID}')" title="Kelola Soal"><i class="fa-solid fa-list-check"></i> Soal</button>
-            <button class="btn btn-success btn-sm" onclick="launchTeacherExamPreview('BANK', '${b.BankID}')" title="Preview Tampilan Ujian Siswa"><i class="fa-solid fa-eye"></i> Preview</button>
-            <button class="btn btn-outline btn-sm" onclick="openBankModal('${b.BankID}')"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn btn-danger btn-sm" onclick="confirmDeleteBank('${b.BankID}', '${escapeHtml(b.BankTitle)}')"><i class="fa-solid fa-trash"></i></button>
+            <button class="btn btn-primary btn-sm" onclick="openQuestionsOfBank('${escapeJsString(b.BankID)}')" title="Kelola Soal"><i class="fa-solid fa-list-check"></i> Soal</button>
+            <button class="btn btn-success btn-sm" onclick="launchTeacherExamPreview('BANK', '${escapeJsString(b.BankID)}')" title="Preview Tampilan Ujian Siswa"><i class="fa-solid fa-eye"></i> Preview</button>
+            <button class="btn btn-outline btn-sm" onclick="openBankModal('${escapeJsString(b.BankID)}')"><i class="fa-solid fa-pen"></i></button>
+            <button class="btn btn-danger btn-sm" onclick="confirmDeleteBank('${escapeJsString(b.BankID)}', '${escapeJsString(b.BankTitle)}')"><i class="fa-solid fa-trash"></i></button>
           </td>
         </tr>
       `).join('');
@@ -3462,10 +3693,10 @@
     function openBankModal(bankId = '') {
       const b = STATE.master.banks.find(x => x.BankID === bankId) || {};
       const subjOpts = STATE.master.subjects.map(s =>
-        `<option value="${s.SubjectID}" ${String(b.SubjectID) === String(s.SubjectID) ? 'selected' : ''}>${escapeHtml(s.SubjectName)}</option>`
+        `<option value="${escapeHtml(s.SubjectID)}" ${String(b.SubjectID) === String(s.SubjectID) ? 'selected' : ''}>${escapeHtml(s.SubjectName)}</option>`
       ).join('');
       const tchOpts = STATE.master.teachers.map(t =>
-        `<option value="${t.TeacherID}" ${String(b.TeacherID) === String(t.TeacherID) ? 'selected' : ''}>${escapeHtml(t.FullName)}</option>`
+        `<option value="${escapeHtml(t.TeacherID)}" ${String(b.TeacherID) === String(t.TeacherID) ? 'selected' : ''}>${escapeHtml(t.FullName)}</option>`
       ).join('');
 
       const body = `
@@ -3500,7 +3731,7 @@
       `;
       const footer = `
         <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
-        <button class="btn btn-primary" onclick="submitBankModal('${bankId}')"><i class="fa-solid fa-check"></i> Simpan Bank Soal</button>
+        <button class="btn btn-primary" onclick="submitBankModal('${escapeJsString(bankId)}')"><i class="fa-solid fa-check"></i> Simpan Bank Soal</button>
       `;
       openUniversalModal(bankId ? 'Edit Bank Soal' : 'Buat Bank Soal Baru', body, footer);
     }
@@ -3580,9 +3811,9 @@
               <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(q.Difficulty)}</div>
             </td>
             <td>
-              <button class="btn btn-outline btn-sm" onclick="openQuestionModal('${q.QuestionID}')" title="Edit Soal"><i class="fa-solid fa-pen"></i></button>
-              <button class="btn btn-outline btn-sm" onclick="openMoveQuestionModal('${q.QuestionID}')" title="Pindahkan Bank Soal"><i class="fa-solid fa-right-left"></i></button>
-              <button class="btn btn-danger btn-sm" onclick="confirmDeleteQuestion('${q.QuestionID}')" title="Hapus Soal"><i class="fa-solid fa-trash"></i></button>
+              <button class="btn btn-outline btn-sm" onclick="openQuestionModal('${escapeJsString(q.QuestionID)}')" title="Edit Soal"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-outline btn-sm" onclick="openMoveQuestionModal('${escapeJsString(q.QuestionID)}')" title="Pindahkan Bank Soal"><i class="fa-solid fa-right-left"></i></button>
+              <button class="btn btn-danger btn-sm" onclick="confirmDeleteQuestion('${escapeJsString(q.QuestionID)}')" title="Hapus Soal"><i class="fa-solid fa-trash"></i></button>
             </td>
           </tr>
         `;
@@ -3616,7 +3847,7 @@
       };
 
       const bankOpts = STATE.master.banks.map(b =>
-        `<option value="${b.BankID}" ${String(q.BankID) === String(b.BankID) ? 'selected' : ''}>${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)})</option>`
+        `<option value="${escapeHtml(b.BankID)}" ${String(q.BankID) === String(b.BankID) ? 'selected' : ''}>${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)})</option>`
       ).join('');
 
       const body = `
@@ -3697,7 +3928,7 @@
 
       const footer = `
         <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
-        <button class="btn btn-primary" onclick="submitQuestionModal('${questionId}')"><i class="fa-solid fa-floppy-disk"></i> Simpan Butir Soal</button>
+        <button class="btn btn-primary" onclick="submitQuestionModal('${escapeJsString(questionId)}')"><i class="fa-solid fa-floppy-disk"></i> Simpan Butir Soal</button>
       `;
 
       window._editorCurrentQuestionImageURL = q.QuestionImageURL || ''; // kompatibilitas data gambar lama
@@ -4690,7 +4921,7 @@
     }
 
     function openMoveQuestionModal(questionId) {
-      const bankOpts = STATE.master.banks.map(b => `<option value="${b.BankID}">${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)})</option>`).join('');
+      const bankOpts = STATE.master.banks.map(b => `<option value="${escapeHtml(b.BankID)}">${escapeHtml(b.BankTitle)} (${escapeHtml(b.SubjectName)})</option>`).join('');
       const body = `
         <div class="form-group">
           <label>Pilih Bank Soal Tujuan</label>
@@ -4699,7 +4930,7 @@
       `;
       const footer = `
         <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
-        <button class="btn btn-primary" onclick="submitMoveQuestion('${questionId}')"><i class="fa-solid fa-right-left"></i> Pindahkan</button>
+        <button class="btn btn-primary" onclick="submitMoveQuestion('${escapeJsString(questionId)}')"><i class="fa-solid fa-right-left"></i> Pindahkan</button>
       `;
       openUniversalModal('Pindahkan Soal ke Bank Soal Lain', body, footer);
     }
@@ -5036,10 +5267,10 @@
             </td>
             <td>${renderExamStatusBadge(ex.Status)}</td>
             <td>
-              <button class="btn btn-success btn-sm" onclick="launchTeacherExamPreview('EXAM', '${ex.ExamID}')" title="Preview Tampilan Siswa"><i class="fa-solid fa-eye"></i></button>
-              <button class="btn btn-outline btn-sm" onclick="openExamModal('${ex.ExamID}')" title="Edit Ujian"><i class="fa-solid fa-pen"></i></button>
-              <button class="btn btn-primary btn-sm" onclick="shortcutToExamAnalysis('${ex.ExamID}')" title="Analisis Butir Soal"><i class="fa-solid fa-chart-Simple"></i> Analisis</button>
-              <button class="btn btn-danger btn-sm" onclick="confirmDeleteExam('${ex.ExamID}', '${escapeHtml(ex.ExamTitle)}')"><i class="fa-solid fa-trash"></i></button>
+              <button class="btn btn-success btn-sm" onclick="launchTeacherExamPreview('EXAM', '${escapeJsString(ex.ExamID)}')" title="Preview Tampilan Siswa"><i class="fa-solid fa-eye"></i></button>
+              <button class="btn btn-outline btn-sm" onclick="openExamModal('${escapeJsString(ex.ExamID)}')" title="Edit Ujian"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-primary btn-sm" onclick="shortcutToExamAnalysis('${escapeJsString(ex.ExamID)}')" title="Analisis Butir Soal"><i class="fa-solid fa-chart-Simple"></i> Analisis</button>
+              <button class="btn btn-danger btn-sm" onclick="confirmDeleteExam('${escapeJsString(ex.ExamID)}', '${escapeJsString(ex.ExamTitle)}')"><i class="fa-solid fa-trash"></i></button>
             </td>
           </tr>
         `;
@@ -5087,16 +5318,16 @@
       const selectedCls = String(ex.ClassIDs || '').split(',').map(s => s.trim());
       const clsChecks = STATE.master.classes.map(c => `
         <label style="display:inline-flex; align-items:center; gap:6px; margin-right:14px;">
-          <input type="checkbox" name="exClsChk" value="${c.ClassID}" ${selectedCls.includes(c.ClassID) ? 'checked' : ''}>
+          <input type="checkbox" name="exClsChk" value="${escapeHtml(c.ClassID)}" ${selectedCls.includes(c.ClassID) ? 'checked' : ''}>
           ${escapeHtml(c.ClassName)}
         </label>
       `).join('');
 
       const subjOpts = STATE.master.subjects.map(s =>
-        `<option value="${s.SubjectID}" ${String(ex.SubjectID) === String(s.SubjectID) ? 'selected' : ''}>${escapeHtml(s.SubjectName)}</option>`
+        `<option value="${escapeHtml(s.SubjectID)}" ${String(ex.SubjectID) === String(s.SubjectID) ? 'selected' : ''}>${escapeHtml(s.SubjectName)}</option>`
       ).join('');
       const bankOpts = STATE.master.banks.map(b =>
-        `<option value="${b.BankID}" ${String(ex.BankID) === String(b.BankID) ? 'selected' : ''}>${escapeHtml(b.BankTitle)} (${b.QuestionCount || 0} Soal)</option>`
+        `<option value="${escapeHtml(b.BankID)}" ${String(ex.BankID) === String(b.BankID) ? 'selected' : ''}>${escapeHtml(b.BankTitle)} (${b.QuestionCount || 0} Soal)</option>`
       ).join('');
 
       const body = `
@@ -5202,7 +5433,7 @@
 
       const footer = `
         <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
-        <button class="btn btn-primary" onclick="submitExamModal('${examId}')"><i class="fa-solid fa-floppy-disk"></i> Terbitkan / Simpan Ujian</button>
+        <button class="btn btn-primary" onclick="submitExamModal('${escapeJsString(examId)}')"><i class="fa-solid fa-floppy-disk"></i> Terbitkan / Simpan Ujian</button>
       `;
 
       openUniversalModal(examId ? 'Edit Konfigurasi Ujian' : 'Buat Jadwal Ujian Baru', body, footer, true);
@@ -5237,7 +5468,7 @@
       const preselected = window._examPreselectedQuestionIds || [];
       listEl.innerHTML = qList.map((q, idx) => `
         <label style="display:flex; align-items:flex-start; gap:8px; padding:8px; border-bottom:1px solid var(--border); cursor:pointer;">
-          <input type="checkbox" name="exManualQChk" value="${q.QuestionID}" ${preselected.includes(q.QuestionID) || preselected.length === 0 ? 'checked' : ''} style="margin-top:4px;">
+          <input type="checkbox" name="exManualQChk" value="${escapeHtml(q.QuestionID)}" ${preselected.includes(q.QuestionID) || preselected.length === 0 ? 'checked' : ''} style="margin-top:4px;">
           <div>
             <span class="badge badge-blue">#${idx + 1} - ${escapeHtml(q.QuestionType)}</span>
             <span style="font-size:12.5px; margin-left:6px;">${escapeHtml(q.QuestionText.substring(0, 120))}</span>
@@ -5367,7 +5598,7 @@
             ${Number(r.PendingEssayCount || 0) > 0 ? `<div style="font-size:10px;color:#92400e;margin-top:3px;">${Number(r.PendingEssayCount)} esai belum dikoreksi</div>` : ''}
           </td>
           <td class="no-print">
-            <button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal('${r.ParticipantID}')">
+            <button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal('${escapeJsString(r.ParticipantID)}')">
               <i class="fa-solid fa-eye"></i> Detail Jawaban
             </button>
           </td>
@@ -5498,7 +5729,7 @@
           <td><strong>${s.AverageGrade}</strong>${s.AnalysisIsProvisional ? '<div style="font-size:10px;color:#92400e;">Sementara</div>' : ''}</td>
           <td><span class="badge ${s.AnalysisIsProvisional ? 'badge-yellow' : 'badge-green'}">${s.AnalysisIsProvisional ? 'Menunggu Esai' : `${s.PassPercentage}%`}</span>${s.AnalysisIsProvisional ? `<div style="font-size:10px;color:#92400e;">${s.PendingEssayParticipants} peserta</div>` : ''}</td>
           <td>
-            <button class="btn btn-primary btn-sm" onclick="shortcutToExamAnalysis('${s.ExamID}')">
+            <button class="btn btn-primary btn-sm" onclick="shortcutToExamAnalysis('${escapeJsString(s.ExamID)}')">
               <i class="fa-solid fa-magnifying-glass-chart"></i> Buka Detail Butir
             </button>
           </td>
@@ -5634,11 +5865,11 @@
           const canStart = ex.HasActiveAttempt || (ex.IsScheduleOpen && ex.AttemptsUsed < ex.MaxAttempts);
           let actionBtn = '';
           if (ex.HasActiveAttempt) {
-            actionBtn = `<button class="btn btn-warning btn-block" onclick="promptStartExam('${ex.ExamID}', false, true)">
+            actionBtn = `<button class="btn btn-warning btn-block" onclick="promptStartExam('${escapeJsString(ex.ExamID)}', false, true)">
               <i class="fa-solid fa-play"></i> Lanjutkan Ujian yang Sedang Berjalan
             </button>`;
           } else if (canStart) {
-            actionBtn = `<button class="btn btn-primary btn-block" onclick="promptStartExam('${ex.ExamID}', ${ex.HasToken}, false)">
+            actionBtn = `<button class="btn btn-primary btn-block" onclick="promptStartExam('${escapeJsString(ex.ExamID)}', ${ex.HasToken}, false)">
               <i class="fa-solid fa-pen-to-square"></i> Mulai Kerjakan Ujian
             </button>`;
           } else {
@@ -5684,7 +5915,7 @@
             <td><span class="badge ${h.IsPassed === 'TUNTAS' ? 'badge-green' : 'badge-gray'}">${escapeHtml(String(h.IsPassed))}</span></td>
             <td>
               ${(h.ShowScore && h.ShowDiscussion)
-                ? `<button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal('${h.ParticipantID}')"><i class="fa-solid fa-book-open"></i> Lihat Pembahasan</button>`
+                ? `<button class="btn btn-outline btn-sm" onclick="openParticipantDetailModal('${escapeJsString(h.ParticipantID)}')"><i class="fa-solid fa-book-open"></i> Lihat Pembahasan</button>`
                 : '<span style="font-size:12px; color:var(--text-muted);">Tidak Tersedia</span>'}
             </td>
           </tr>
@@ -5717,7 +5948,7 @@
       `;
       const footer = `
         <button class="btn btn-outline" onclick="closeUniversalModal()">Batal</button>
-        <button class="btn btn-primary" onclick="confirmLaunchExam('${examId}', ${hasToken})"><i class="fa-solid fa-play"></i> Mulai Kerjakan Sekarang</button>
+        <button class="btn btn-primary" onclick="confirmLaunchExam('${escapeJsString(examId)}', ${hasToken})"><i class="fa-solid fa-play"></i> Mulai Kerjakan Sekarang</button>
       `;
       openUniversalModal('Konfirmasi Mulai Ujian', body, footer);
     }
@@ -5743,6 +5974,10 @@
           showToast((res && res.message) || 'Gagal memulai ujian.', 'error');
           return;
         }
+        // Selesaikan antrean attempt sebelumnya sebelum runner memakai state baru.
+        // Ini mencegah callback lama membaca dirty/revision map milik attempt baru.
+        if (window._answerSaveContext) window._answerSaveContext.active = false;
+        await Promise.allSettled(Array.from(window._answerSaveQueues.values()));
         STATE.examRunner.isPreview = false;
         STATE.examRunner.participantId = res.participantId;
         STATE.examRunner.exam = res.exam;
@@ -5752,9 +5987,18 @@
         STATE.examRunner.answers = res.savedAnswers || {};
         STATE.examRunner.currentIndex = 0;
         STATE.examRunner.remainingSeconds = res.remainingSeconds;
+        if (window._answerSaveContext) window._answerSaveContext.active = false;
         window._answerSaveQueues.clear();
+        window._answerSaveDirty.clear();
+        window._answerSaveRevision.clear();
         for (const timer of window._essaySaveTimers.values()) clearTimeout(timer);
         window._essaySaveTimers.clear();
+        window._answerSaveContext = {
+          token: STATE.token,
+          participantId: res.participantId,
+          answers: STATE.examRunner.answers,
+          active: true
+        };
         window._examSubmitInFlight = null;
         document.getElementById('studentDashboardView').classList.add('hidden');
         document.getElementById('examRunnerView').classList.remove('hidden');
@@ -5867,6 +6111,7 @@
       };
       document.getElementById('runnerQTypeBadge').textContent = typeLabels[q.QuestionType] || q.QuestionType;
       document.getElementById('runnerDoubtCheckbox').checked = Boolean(saved.isDoubt);
+      document.getElementById('runnerDoubtCheckbox').disabled = Boolean(window._answerInputLocked);
 
       const stimulusEl = document.getElementById('runnerStimulus');
       if (stimulusEl) {
@@ -5892,7 +6137,7 @@
             ? `<img src="${escapeHtml(opt.OptionImageURL)}" class="q-image-preview" style="max-height:180px;">`
             : '';
           return `
-            <div class="option-choice-card ${selected ? 'selected' : ''}" onclick="handleSelectPGAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}')">
+            <div class="option-choice-card ${selected ? 'selected' : ''}" onclick="handleSelectPGAnswer('${escapeJsString(q.QuestionID)}', '${escapeJsString(opt.OptionLabel)}')">
               <input type="radio" name="runnerPgOpt" ${selected ? 'checked' : ''} style="margin-top:4px; transform:scale(1.2);">
               <div style="flex:1;">
                 <div><strong>${displayLabel}.</strong> ${formatRichText(opt.OptionText)}</div>
@@ -5911,7 +6156,7 @@
             ? `<img src="${escapeHtml(opt.OptionImageURL)}" class="q-image-preview" style="max-height:180px;">`
             : '';
           return `
-            <div class="option-choice-card ${selected ? 'selected' : ''}" onclick="handleTogglePGKAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}')">
+            <div class="option-choice-card ${selected ? 'selected' : ''}" onclick="handleTogglePGKAnswer('${escapeJsString(q.QuestionID)}', '${escapeJsString(opt.OptionLabel)}')">
               <input type="checkbox" ${selected ? 'checked' : ''} style="margin-top:4px; transform:scale(1.2);">
               <div style="flex:1;">
                 <div><strong>${displayLabel}.</strong> ${formatRichText(opt.OptionText)}</div>
@@ -5944,7 +6189,7 @@
                         ${imgHtml}
                       </td>
                       <td>
-                        <select class="form-control" onchange="handleSelectMatchingAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}', this.value)">
+                        <select class="form-control" onchange="handleSelectMatchingAnswer('${escapeJsString(q.QuestionID)}', '${escapeJsString(opt.OptionLabel)}', this.value)">
                           <option value="">-- Pilih Pasangan Jawaban --</option>
                           ${choices.map(ch => `<option value="${escapeHtml(ch)}" ${chosenVal === ch ? 'selected' : ''}>${escapeHtml(ch)}</option>`).join('')}
                         </select>
@@ -5979,10 +6224,10 @@
                       <td><strong>${escapeHtml(opt.OptionLabel)}</strong></td>
                       <td>${formatRichText(opt.OptionText)}${imgHtml}</td>
                       <td style="text-align:center;">
-                        <input type="radio" name="bs_${q.QuestionID}_${opt.OptionLabel}" ${chosen === 'BENAR' ? 'checked' : ''} onchange="handleSelectBSAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}', 'BENAR')" style="transform:scale(1.3); cursor:pointer;">
+                        <input type="radio" name="bs_${escapeHtml(q.QuestionID)}_${escapeHtml(opt.OptionLabel)}" ${chosen === 'BENAR' ? 'checked' : ''} onchange="handleSelectBSAnswer('${escapeJsString(q.QuestionID)}', '${escapeJsString(opt.OptionLabel)}', 'BENAR')" style="transform:scale(1.3); cursor:pointer;">
                       </td>
                       <td style="text-align:center;">
-                        <input type="radio" name="bs_${q.QuestionID}_${opt.OptionLabel}" ${chosen === 'SALAH' ? 'checked' : ''} onchange="handleSelectBSAnswer('${q.QuestionID}', '${escapeHtml(opt.OptionLabel)}', 'SALAH')" style="transform:scale(1.3); cursor:pointer;">
+                        <input type="radio" name="bs_${escapeHtml(q.QuestionID)}_${escapeHtml(opt.OptionLabel)}" ${chosen === 'SALAH' ? 'checked' : ''} onchange="handleSelectBSAnswer('${escapeJsString(q.QuestionID)}', '${escapeJsString(opt.OptionLabel)}', 'SALAH')" style="transform:scale(1.3); cursor:pointer;">
                       </td>
                     </tr>
                   `;
@@ -6000,8 +6245,8 @@
             </label>
             <textarea id="runnerEssayTextarea" class="form-control" rows="7" style="font-size:14.5px; line-height:1.6;"
               placeholder="Ketik jawaban essay Anda secara lengkap dan jelas di sini..."
-              oninput="handleInputEssayAnswer('${q.QuestionID}', this.value)"
-              onblur="flushEssayAutoSave('${q.QuestionID}')">${escapeHtml(curText)}</textarea>
+              oninput="handleInputEssayAnswer('${escapeJsString(q.QuestionID)}', this.value)"
+              onblur="flushEssayAutoSave('${escapeJsString(q.QuestionID)}')">${escapeHtml(curText)}</textarea>
             <div style="font-size:12px; color:var(--text-muted); margin-top:6px;">
               * Jawaban Anda tersimpan otomatis ke server beberapa saat setelah Anda mengetik.
             </div>
@@ -6009,9 +6254,11 @@
         `;
       }
       renderMathJax(document.querySelector('.question-stage'));
+      if (window._answerInputLocked) setExamAnswerInputLock(true);
     }
 
     function handleSelectPGAnswer(questionId, optionLabel) {
+      if (window._answerInputLocked) return;
       const cur = STATE.examRunner.answers[questionId] || { answer: null, isDoubt: false };
       cur.answer = optionLabel;
       STATE.examRunner.answers[questionId] = cur;
@@ -6021,6 +6268,7 @@
     }
 
     function handleTogglePGKAnswer(questionId, optionLabel) {
+      if (window._answerInputLocked) return;
       const cur = STATE.examRunner.answers[questionId] || { answer: [], isDoubt: false };
       let arr = Array.isArray(cur.answer) ? [...cur.answer] : [];
       if (arr.includes(optionLabel)) {
@@ -6036,6 +6284,7 @@
     }
 
     function handleSelectMatchingAnswer(questionId, label, pairVal) {
+      if (window._answerInputLocked) return;
       const cur = STATE.examRunner.answers[questionId] || { answer: {}, isDoubt: false };
       const map = (typeof cur.answer === 'object' && cur.answer !== null) ? { ...cur.answer } : {};
       map[label] = pairVal;
@@ -6046,6 +6295,7 @@
     }
 
     function handleSelectBSAnswer(questionId, label, bsVal) {
+      if (window._answerInputLocked) return;
       const cur = STATE.examRunner.answers[questionId] || { answer: {}, isDoubt: false };
       const map = (typeof cur.answer === 'object' && cur.answer !== null) ? { ...cur.answer } : {};
       map[label] = bsVal;
@@ -6056,6 +6306,7 @@
     }
 
     function handleToggleDoubtCurrentQuestion() {
+      if (window._answerInputLocked) return;
       const q = STATE.examRunner.questions[STATE.examRunner.currentIndex];
       if (!q) return;
       const cur = STATE.examRunner.answers[q.QuestionID] || { answer: null, isDoubt: false };
@@ -6067,6 +6318,29 @@
 
     window._answerSaveQueues = window._answerSaveQueues || new Map();
     window._essaySaveTimers = window._essaySaveTimers || new Map();
+    window._answerSaveDirty = window._answerSaveDirty || new Map();
+    window._answerSaveRevision = window._answerSaveRevision || new Map();
+    window._answerSaveContext = window._answerSaveContext || null;
+    window._answerInputLocked = Boolean(window._answerInputLocked);
+
+    function setExamAnswerInputLock(locked) {
+      window._answerInputLocked = Boolean(locked);
+      const runner = document.getElementById('examRunnerView');
+      if (!runner) return;
+      runner.classList.toggle('exam-answer-locked', window._answerInputLocked);
+      runner.setAttribute('aria-busy', window._answerInputLocked ? 'true' : 'false');
+      runner.querySelectorAll('.question-stage input, .question-stage textarea, .question-stage select').forEach(el => {
+        if (window._answerInputLocked) {
+          if (!Object.prototype.hasOwnProperty.call(el.dataset, 'cbtWasDisabled')) {
+            el.dataset.cbtWasDisabled = el.disabled ? 'true' : 'false';
+          }
+          el.disabled = true;
+        } else if (Object.prototype.hasOwnProperty.call(el.dataset, 'cbtWasDisabled')) {
+          el.disabled = el.dataset.cbtWasDisabled === 'true';
+          delete el.dataset.cbtWasDisabled;
+        }
+      });
+    }
 
     async function triggerAutoSaveAnswer(questionId) {
       const indicator = document.getElementById('autoSaveIndicator');
@@ -6074,23 +6348,38 @@
         if (indicator) indicator.innerHTML = '<i class="fa-solid fa-eye"></i> Mode Preview Guru (Simulasi Lokal)';
         return true;
       }
+      const saveContext = window._answerSaveContext;
+      if (!saveContext || saveContext.active !== true || !saveContext.token || !saveContext.participantId || !saveContext.answers) {
+        if (indicator) indicator.textContent = 'Sesi penyimpanan tidak tersedia. Login kembali.';
+        return false;
+      }
+      const revision = (window._answerSaveRevision.get(questionId) || 0) + 1;
+      window._answerSaveRevision.set(questionId, revision);
+      window._answerSaveDirty.set(questionId, revision);
       const previous = window._answerSaveQueues.get(questionId) || Promise.resolve();
       const task = previous.catch(() => {}).then(async () => {
-        const entry = STATE.examRunner.answers[questionId] || { answer: null, isDoubt: false };
+        const saveRevision = window._answerSaveDirty.get(questionId);
+        if (saveRevision === undefined) return true;
+        if (saveContext.active !== true) return false;
+        const current = saveContext.answers[questionId] || { answer: null, isDoubt: false };
+        const entry = { answer: current.answer, isDoubt: Boolean(current.isDoubt) };
         if (indicator) indicator.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan jawaban...';
         let lastError = null;
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            const res = await callBackend('saveStudentAnswer', [STATE.token, {
-              participantId: STATE.examRunner.participantId,
+            const res = await callBackend('saveStudentAnswer', [saveContext.token, {
+              participantId: saveContext.participantId,
               questionId,
               answer: entry.answer,
               isDoubt: Boolean(entry.isDoubt)
             }], null);
             if (res && res.success) {
               if (typeof res.remainingSeconds === 'number') STATE.examRunner.remainingSeconds = res.remainingSeconds;
-              if (indicator) indicator.innerHTML = '<i class="fa-solid fa-cloud-check"></i> Jawaban Tersimpan Otomatis';
-              return true;
+              if (window._answerSaveDirty.get(questionId) === saveRevision) window._answerSaveDirty.delete(questionId);
+              if (indicator) indicator.innerHTML = window._answerSaveDirty.size
+                ? '<i class="fa-solid fa-spinner fa-spin"></i> Menyimpan perubahan jawaban...'
+                : '<i class="fa-solid fa-cloud-check"></i> Jawaban Tersimpan Otomatis';
+              return window._answerSaveDirty.get(questionId) === undefined;
             }
             if (res && res.code === 'TIME_EXPIRED') {
               // Jangan await submit dari dalam antrean save yang sedang berjalan.
@@ -6119,16 +6408,29 @@
     }
 
     async function flushAllPendingAnswerSaves() {
+      const debouncedIds = Array.from(window._essaySaveTimers.keys());
       for (const [questionId, timer] of Array.from(window._essaySaveTimers.entries())) {
         clearTimeout(timer);
         window._essaySaveTimers.delete(questionId);
       }
+      // Tunggu antrean yang sedang berjalan terlebih dahulu. Memanggil trigger
+      // ulang untuk setiap queue aktif akan menaikkan revision dan berpotensi
+      // mengirim payload identik dua kali saat tombol kumpulkan ditekan.
+      const activeQueues = Array.from(window._answerSaveQueues.values());
+      await Promise.allSettled(activeQueues);
+
+      // Hanya dirty state yang belum dikonfirmasi server yang perlu dikirim ulang.
       const questionIds = new Set([
-        ...Object.keys(STATE.examRunner.answers || {}),
-        ...Array.from(window._answerSaveQueues.keys())
+        ...debouncedIds,
+        ...Array.from(window._answerSaveDirty.keys())
       ]);
-      const results = await Promise.allSettled(Array.from(questionIds, id => triggerAutoSaveAnswer(id)));
-      return results.every(result => result.status === 'fulfilled' && result.value === true);
+      if (questionIds.size) {
+        await Promise.allSettled(Array.from(questionIds, id => triggerAutoSaveAnswer(id)));
+      }
+      // Hasil promise dapat bernilai false untuk sebuah revision yang sudah
+      // digantikan revision lebih baru. Yang menentukan flush final adalah
+      // apakah masih ada pertanyaan yang belum mendapat ACK dari server.
+      return window._answerSaveDirty.size === 0;
     }
 
     function confirmFinishExam() {
@@ -6181,22 +6483,36 @@
 
     async function executeSubmitStudentExam(isAutoTimeout) {
       if (window._examSubmitInFlight) return window._examSubmitInFlight;
+      // Setelah deadline, permintaan dari tombol manual juga mengikuti jalur auto-submit server.
+      const autoSubmitMode = Boolean(isAutoTimeout || Number(STATE.examRunner.remainingSeconds) <= 0);
+      setExamAnswerInputLock(true);
       window._examSubmitInFlight = (async () => {
         closeUniversalModal();
         try {
           const flushed = await flushAllPendingAnswerSaves();
-          if (!flushed && !isAutoTimeout) {
+          if (!flushed && !autoSubmitMode) {
+            setExamAnswerInputLock(false);
             showToast('Sebagian jawaban belum berhasil tersimpan. Periksa koneksi internet, lalu tekan kumpulkan kembali.', 'error');
             return;
           }
+          if (!flushed && autoSubmitMode) {
+            showToast('Peringatan: sebagian jawaban terakhir belum mendapat konfirmasi penyimpanan. Sistem tetap mengumpulkan jawaban yang sudah diterima server karena batas waktu/aturan ujian.', 'warning');
+          }
           const res = await callBackend(
             'submitStudentExam',
-            [STATE.token, STATE.examRunner.participantId, Boolean(isAutoTimeout)],
+            [STATE.token, STATE.examRunner.participantId, autoSubmitMode],
             'Mengumpulkan ujian & menghitung penilaian otomatis...'
           );
 
           if (res && res.success) {
             _cheatListenerActive = false;
+            window._essaySaveTimers.forEach(timer => clearTimeout(timer));
+            window._essaySaveTimers.clear();
+            if (window._answerSaveContext) window._answerSaveContext.active = false;
+            window._answerSaveContext = null;
+            window._answerSaveDirty.clear();
+            window._answerSaveRevision.clear();
+            window._answerSaveQueues.clear();
             if (STATE.examRunner.timerInterval) clearInterval(STATE.examRunner.timerInterval);
             document.getElementById('examRunnerView').classList.add('hidden');
             document.getElementById('studentDashboardView').classList.remove('hidden');
@@ -6210,9 +6526,11 @@
             }
             await loadStudentDashboard();
           } else {
+            if (!autoSubmitMode) setExamAnswerInputLock(false);
             showToast((res && res.message) ? res.message : 'Gagal mengumpulkan ujian. Silakan coba lagi.', 'error');
           }
         } catch (e) {
+          if (!autoSubmitMode) setExamAnswerInputLock(false);
           showToast('Koneksi terputus saat mengumpulkan ujian. Jawaban yang sudah tersimpan tetap aman; periksa koneksi lalu coba lagi.', 'error');
         }
       })();
@@ -6339,7 +6657,7 @@
               : '<span class="badge badge-green">Aman (0)</span>'}
           </td>
           <td>
-            <button class="btn btn-warning btn-sm" onclick="handleResetStudentLogin('${m.StudentID}', '${escapeHtml(m.StudentName)}')">
+            <button class="btn btn-warning btn-sm" onclick="handleResetStudentLogin('${escapeJsString(m.StudentID)}', '${escapeJsString(m.StudentName)}')">
               <i class="fa-solid fa-unlock-keyhole"></i> Reset Login
             </button>
           </td>
@@ -6412,7 +6730,7 @@
             <tr><td>NIS / NISN</td><td>: ${escapeHtml(st.NIS)} / ${escapeHtml(st.NISN || '-')}</td></tr>
             <tr><td>Kelas</td><td>: <strong>${escapeHtml(st.ClassName)}</strong></td></tr>
             <tr><td>Username</td><td>: <code style="font-weight:700;">${escapeHtml(st.Username)}</code></td></tr>
-            <tr><td>Password</td><td>: <em>(Sesuai NIS / Akun Siswa)</em></td></tr>
+            <tr><td>Password</td><td>: <em>(Password yang ditetapkan administrator)</em></td></tr>
           </table>
           <div style="margin-top:10px; text-align:right; font-size:10.5px;">
             <div>Kepala Sekolah,</div>
@@ -6533,6 +6851,7 @@
 
     /* --- AUTO-SAVE DEBOUNCE PER SOAL UNTUK JAWABAN ESSAY SISWA --- */
     function handleInputEssayAnswer(questionId, textVal) {
+      if (window._answerInputLocked) return;
       const cur = STATE.examRunner.answers[questionId] || { answer: '', isDoubt: false };
       cur.answer = textVal;
       STATE.examRunner.answers[questionId] = cur;
@@ -6576,10 +6895,10 @@
             <td style="min-width:150px;">
               <div style="font-size:12px;margin-bottom:5px;">${pending ? '<span class="badge badge-yellow">Belum dikoreksi</span>' : '<span class="badge badge-green">Sudah dikoreksi</span>'}</div>
               <div style="display:flex;gap:6px;align-items:center;">
-                <input id="${scoreInputId}" type="number" class="form-control" style="width:84px;" min="0" max="${Number(r.Weight) || 1}" step="0.1" value="${Number(r.ScoreObtained) || 0}" aria-label="Nilai esai" />
+                <input id="${escapeHtml(scoreInputId)}" type="number" class="form-control" style="width:84px;" min="0" max="${Number(r.Weight) || 1}" step="0.1" value="${Number(r.ScoreObtained) || 0}" aria-label="Nilai esai" />
                 <span>/ ${Number(r.Weight) || 1}</span>
               </div>
-              <button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="submitEssayManualGrade('${r.ParticipantID}','${r.QuestionID}',${Number(r.Weight) || 1})">Simpan Nilai</button>
+              <button class="btn btn-primary btn-sm" style="margin-top:6px;" onclick="submitEssayManualGrade('${escapeJsString(r.ParticipantID)}','${escapeJsString(r.QuestionID)}',${Number(r.Weight) || 1})">Simpan Nilai</button>
             </td>
           </tr>`;
       }).join('');
